@@ -157,6 +157,35 @@ func main() {
 			Content:  ui.View(a.view),
 		})
 		a.updateTitle()
+		// 保存していない変更があれば、閉じる前に聞く
+		closing := false
+		a.win.OnClose(func(e *mygo.CloseEvent) {
+			if closing || !a.ed.IsDirty() {
+				return
+			}
+			e.PreventDefault()
+			go func() {
+				res, err := mygo.Dialog.Message(mygo.MessageOptions{
+					Parent: a.win, Type: mygo.MessageWarning,
+					Message: "「" + a.documentName() + "」の変更を保存しますか？",
+					Detail:  "保存しないと変更は失われます。",
+					Buttons: []string{"保存", "保存しない", "キャンセル"}, DefaultButton: 0, CancelButton: 2, DestructiveButtons: []int{1},
+				})
+				if err != nil || res.Button == 2 {
+					return
+				}
+				a.win.Update(func() {
+					if res.Button == 0 {
+						a.save()
+						if a.ed.IsDirty() {
+							return // 別名で保存のダイアログを出した、または保存できなかった
+						}
+					}
+					closing = true
+					a.win.Close()
+				})
+			}()
+		})
 		// NANODOT_CAPTURE=<ファイル> なら、開いて少ししてから画面を PNG に書いて終わる（見た目の確認用）
 		if out := os.Getenv("NANODOT_CAPTURE"); out != "" {
 			go func() {

@@ -1,6 +1,6 @@
 {
   "name": "Nanodot",
-  "identifier": "com.example.nanodot",
+  "identifier": "com.hashrock.nanodot.go",
   "version": "0.1.0",
   "out": "build",
   "ios": { "minimumSystemVersion": "17.0" },
