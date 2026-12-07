@@ -101,13 +101,16 @@ type Editor struct {
 
 	// PixelVersion は画素が変わるたび（編集中も）に増える。表示用キャッシュのキー
 	PixelVersion int
+	// dirty は TakeDirty で取り出すまでに画素が変わった範囲（表示の差分更新用）。dirtyAll なら全体
+	dirtyRect Rect
+	dirtyAll  bool
 	// OnPixelsChanged は画素が変わるたびに呼ばれる
 	OnPixelsChanged func()
 }
 
 // NewEditor は透明なシートの編集を始める
 func NewEditor(w, h int) *Editor {
-	return &Editor{image: NewBuffer(w, h), meta: DefaultMeta(), PenSize: 1, Color: Black, MaxUndo: 60}
+	return &Editor{image: NewBuffer(w, h), meta: DefaultMeta(), PenSize: 1, Color: Black, MaxUndo: 60, dirtyAll: true}
 }
 
 // Image は今の画像（書き換えないこと）
@@ -393,10 +396,33 @@ func (e *Editor) touched(r Rect) {
 		return
 	}
 	e.editDirty = e.editDirty.Union(r)
-	e.pixelsChanged()
+	e.pixelsChangedIn(r)
 }
 
+// pixelsChanged は画像全体が変わった（差し替えた）とき
 func (e *Editor) pixelsChanged() {
+	e.dirtyAll = true
+	e.notifyPixels()
+}
+
+// pixelsChangedIn は r の中の画素が変わったとき
+func (e *Editor) pixelsChangedIn(r Rect) {
+	e.dirtyRect = e.dirtyRect.Union(r.Intersect(e.image.Bounds()))
+	e.notifyPixels()
+}
+
+// TakeDirty は前に呼んでから画素が変わった範囲を返して空にする。
+// 画像を差し替えた（読み込み・サイズ変更・キャンセルなど）ときは全体を返す
+func (e *Editor) TakeDirty() Rect {
+	r := e.dirtyRect
+	if e.dirtyAll {
+		r = e.image.Bounds()
+	}
+	e.dirtyRect, e.dirtyAll = Rect{}, false
+	return r
+}
+
+func (e *Editor) notifyPixels() {
 	e.PixelVersion++
 	if e.OnPixelsChanged != nil {
 		e.OnPixelsChanged()
@@ -437,17 +463,17 @@ func (e *Editor) applyHistory(h historyEntry, forward bool) {
 	}
 	if h.rect != nil {
 		if !h.rect.IsEmpty() {
-			e.image.Paste(buf, h.rect.Origin(), false, nil)
+			e.pixelsChangedIn(e.image.Paste(buf, h.rect.Origin(), false, nil))
 		}
 	} else {
 		e.image = buf.Clone()
+		e.pixelsChanged()
 	}
 	e.assignMark(mark)
 	e.clampMark()
 	// 戻した画素と選択範囲が食い違わないよう、取り消し・やり直しでは選択を解除する
 	e.selection = nil
 	e.dirty = true
-	e.pixelsChanged()
 	e.Revision++
 }
 
