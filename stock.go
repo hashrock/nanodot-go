@@ -211,6 +211,8 @@ func (a *app) drawStock(p *ui.Painter, r ui.Rect) {
 			}
 		}
 
+		a.drawAnimFrame(p, r)
+
 		// マーク位置
 		mark := offset(v.screenRect(ed.MarkRect()), r.X, r.Y)
 		p.Border(ui.Rect{X: mark.X - 2, Y: mark.Y - 2, W: mark.W + 4, H: mark.H + 4}, markColor, 2, 0)

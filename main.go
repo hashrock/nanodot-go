@@ -27,6 +27,7 @@ func (a *app) view() {
 	// 表示に関わる状態が変わったら、描いている要素を描き直す
 	ui.Effect(func() {
 		a.rev.Get()
+		a.rightTab.Get()
 		a.mainEl.Repaint()
 		a.stockEl.Repaint()
 	})
@@ -38,7 +39,10 @@ func (a *app) view() {
 				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(s.Palette.Background)).Children(func() {
 					a.colorPicker()
 					ui.Box().Style(s.Width(1), s.Background(s.Palette.Border))
-					a.palettePanel()
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
+						ui.Segmented(a.rightTab, "パレット", "アニメ").Style(s.FontSize(11), s.Margin(8, 8, 0, 8))
+						ui.Show(func() bool { return a.rightTab.Get() == 0 }, a.palettePanel, a.animPanel)
+					})
 				})
 			}).Style(s.Width(s.Fill), s.Height(s.Fill))
 		}).Second().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))

@@ -60,8 +60,11 @@ type app struct {
 	stockHeight *ui.Signal[float32]
 
 	// 設定
-	settingsOpen  *ui.Signal[bool]
-	settings      settingsForm
+	settingsOpen *ui.Signal[bool]
+	settings     settingsForm
+	// rightTab は右下のパネル（0 パレット、1 アニメ）
+	rightTab      *ui.Signal[int]
+	anim          animForm
 	dragThreshold int
 	status        *ui.Signal[string]
 }
@@ -82,6 +85,10 @@ func newApp() *app {
 		dragThreshold: 1,
 	}
 	a.stock.zoom = 2
+	a.rightTab = ui.NewSignal(0)
+	f0 := func() *ui.Signal[float64] { return ui.NewSignal(0.0) }
+	a.anim = animForm{sel: ui.NewSignal(""), originX: f0(), originY: f0(), frameW: f0(), frameH: f0(), cols: f0(), rows: f0(),
+		count: f0(), iv: f0(), name: ui.NewSignal(""), scale: ui.NewSignal("2")}
 	a.ed.NewDocument(256, 256, 32, 32)
 	a.checker = makeChecker()
 	a.updateBitmap()
@@ -377,6 +384,7 @@ func (a *app) newDocument(w, h, cw, ch int) {
 	a.stock.fitted = false
 	a.syncColor()
 	a.changed()
+	a.selectAnim(-1)
 }
 
 func (a *app) openPath(path string) {
@@ -396,6 +404,7 @@ func (a *app) openPath(path string) {
 	a.ed.Load(img, m, path)
 	a.stock.fitted = false
 	a.changed()
+	a.selectAnim(0)
 	a.say("開きました: " + path)
 }
 

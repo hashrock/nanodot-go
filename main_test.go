@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/hashrock/nanodot-go/core"
@@ -135,5 +136,159 @@ func TestColorSliders(t *testing.T) {
 	}
 	if a.hexText.Peek() != "ff0000ff" {
 		t.Errorf("16 進数 %q", a.hexText.Peek())
+	}
+}
+
+// stockPoint はストックの中の、シートのドット (x, y) の中心の位置
+func stockPoint(t *testing.T, a *app, tt *ui.Tester, x, y int) ui.Point {
+	st := find(t, tt, "ストック")
+	sv := &a.stock
+	return ui.Point{X: st.X + sv.ox + (float32(x)+0.5)*sv.zoom, Y: st.Y + sv.oy + (float32(y)+0.5)*sv.zoom}
+}
+
+func TestStockSwapResizeAndPaste(t *testing.T) {
+	a, tt := newTester(t)
+	// マーク (0,0) 32×32 に点を打ち、マークの中から右へ 32 ドラッグすると入れ替え
+	a.ed.BeginEdit()
+	a.ed.Plot([]core.Point{{X: 1, Y: 1}}, core.Black, nil)
+	a.ed.EndEdit("ペン")
+	a.changed()
+	tt.Frame()
+	tt.Drag(stockPoint(t, a, tt, 4, 4), stockPoint(t, a, tt, 36, 4))
+	if a.ed.Meta().Mark != core.Pt(32, 0) || a.ed.Image().At(33, 1) != core.Black || a.ed.Image().At(1, 1) != core.Clear {
+		t.Fatalf("入れ替えになっていない: mark %v", a.ed.Meta().Mark)
+	}
+	if a.ed.UndoLabel() != "入れ替え" {
+		t.Errorf("取り消しの名前 %q", a.ed.UndoLabel())
+	}
+	// 右下のつまみを引くとルーペサイズがスナップ単位（16）で変わる
+	tt.Frame()
+	tt.Drag(stockPoint(t, a, tt, 63, 31), stockPoint(t, a, tt, 79, 47))
+	if m := a.ed.Meta(); m.LupeWidth != 48 || m.LupeHeight != 48 {
+		t.Errorf("ルーペ %d×%d", m.LupeWidth, m.LupeHeight)
+	}
+	// 右ドラッグでマークの大きさ単位にコピーし、ダブルクリックで貼る
+	a.ed.SetLupe(32, 32)
+	a.changed()
+	tt.Frame()
+	p := stockPoint(t, a, tt, 33, 1)
+	tt.PressButton(p, 1, 1)
+	tt.ReleaseButton(p, 1)
+	if cb := a.ed.Clipboard(); cb == nil || cb.W != 32 || cb.At(1, 1) != core.Black {
+		t.Fatalf("右クリックでマークの大きさをコピーしていない: %+v", cb)
+	}
+	q := stockPoint(t, a, tt, 130, 70)
+	tt.ClickCount(q, 2)
+	if a.ed.Image().At(129, 65) != core.Black {
+		t.Errorf("ダブルクリックで貼れていない（スナップした位置 (128,64) が左上）")
+	}
+}
+
+func TestSelectToolMovesAndCommits(t *testing.T) {
+	a, tt := newTester(t)
+	main := find(t, tt, "メイン")
+	a.ed.BeginEdit()
+	a.ed.Plot([]core.Point{{X: 2, Y: 2}}, core.Black, nil)
+	a.ed.EndEdit("ペン")
+	a.changed()
+	tt.Key(0, ui.KeyM)
+	tt.Frame()
+	at := func(x, y int) ui.Point {
+		r := a.main.screenRect(a, core.Rect{X: x, Y: y, W: 1, H: 1})
+		return ui.Point{X: main.X + r.X + r.W/2, Y: main.Y + r.Y + r.H/2}
+	}
+	tt.Drag(at(1, 1), at(4, 4))
+	if s := a.ed.Selection(); s == nil || *s != (core.Rect{X: 1, Y: 1, W: 4, H: 4}) {
+		t.Fatalf("選択範囲 %v", s)
+	}
+	tt.Drag(at(2, 2), at(10, 2))
+	if !a.ed.IsFloating() || a.ed.Image().At(10, 2) != core.Black {
+		t.Fatal("中身を持ち上げて動かしていない")
+	}
+	tt.Key(0, ui.KeyRight)
+	if a.ed.Image().At(11, 2) != core.Black {
+		t.Error("矢印で 1 ドット動かない")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if a.ed.IsFloating() || a.ed.UndoLabel() != "移動" {
+		t.Errorf("Return で確定しない: %q", a.ed.UndoLabel())
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if a.ed.Image().At(2, 2) != core.Black {
+		t.Error("取り消しで元に戻らない")
+	}
+}
+
+func TestArrowsMoveMark(t *testing.T) {
+	a, tt := newTester(t)
+	tt.Key(0, ui.KeyRight)
+	if a.ed.Meta().Mark != core.Pt(16, 0) {
+		t.Errorf("→ でスナップ単位（16）動かない: %v", a.ed.Meta().Mark)
+	}
+	tt.Key(ui.Shift, ui.KeyDown)
+	if a.ed.Meta().Mark != core.Pt(16, 32) {
+		t.Errorf("Shift+↓ でルーペサイズ（32）動かない: %v", a.ed.Meta().Mark)
+	}
+	if a.ed.IsDirty() {
+		t.Error("マーク位置を動かしただけで未保存扱い")
+	}
+}
+
+func TestSaveAndOpen(t *testing.T) {
+	a, _ := newTester(t)
+	a.ed.BeginEdit()
+	a.ed.Plot([]core.Point{{X: 3, Y: 4}}, core.RGB(1, 2, 3), nil)
+	a.ed.EndEdit("ペン")
+	a.setSlot(5, &a.ed.Color)
+	path := filepath.Join(t.TempDir(), "s.png")
+	a.saveTo(path)
+	if a.ed.IsDirty() || a.ed.FilePath != path {
+		t.Fatal("保存したのに未保存のまま")
+	}
+	b, _ := newTester(t)
+	b.openPath(path)
+	if b.ed.Image().At(3, 4) != core.RGB(1, 2, 3) || b.ed.Meta().Slots[5] == nil {
+		t.Error("開いた内容が違う")
+	}
+}
+
+func TestAnimPanel(t *testing.T) {
+	a, tt := newTester(t)
+	a.ed.SetMark(core.Pt(32, 64))
+	a.changed()
+	if err := tt.Click("アニメ"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("＋"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	an, ok := a.currentAnim()
+	if !ok || an.OriginX != 32 || an.OriginY != 64 || an.FrameWidth != 32 {
+		t.Fatalf("アニメを足せていない: %+v", an)
+	}
+	// 枚数を変えるとアニメに入る
+	a.anim.count.Set(5)
+	tt.Frame()
+	if an, _ := a.currentAnim(); an.Count != 5 {
+		t.Errorf("枚数 %d", an.Count)
+	}
+	if !a.ed.IsDirty() {
+		t.Error("アニメを足したら未保存扱い")
+	}
+	tt.Advance(500 * time.Millisecond)
+	saveShot(t, tt, "tester-anim.png")
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("バインディングの外で読んだ signal: %v", u)
+	}
+}
+
+func TestFrameAt(t *testing.T) {
+	an := core.NewAnimDef("a", 8, 8)
+	an.Interval = 100
+	f, next, ok := frameAt(an, time.UnixMilli(250))
+	if !ok || f.X != 16 || next != 50*time.Millisecond {
+		t.Errorf("%+v %v", f, next)
 	}
 }
