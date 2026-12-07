@@ -187,7 +187,7 @@ func (a *app) animPanel() {
 					vis := src.Intersect(a.ed.Image().Bounds())
 					if !vis.IsEmpty() {
 						d := ui.Rect{X: dst.X + float32(vis.X-src.X)*z, Y: dst.Y + float32(vis.Y-src.Y)*z, W: float32(vis.W) * z, H: float32(vis.H) * z}
-						p.ImageRegion(a.sheetBmp, ui.Rect{X: float32(vis.X), Y: float32(vis.Y), W: float32(vis.W), H: float32(vis.H)}, d)
+						a.drawSheetRegion(p, vis, d)
 					}
 					p.RepaintAfter(next)
 				})

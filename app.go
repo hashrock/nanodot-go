@@ -29,10 +29,8 @@ type app struct {
 	c   *ui.Context
 	win *mygo.Window
 
-	// シートの画像（GPU に送る、乗算済みの RGBA）。書き換え中の画像を渡さないよう 2 枚を交互に使う
-	sheetBmp   *ui.Bitmap
-	sheetImgs  [2]*image.RGBA
-	sheetFlip  int
+	// シートの画像（GPU に送る、乗算済みの RGBA のタイル）。変わった範囲のタイルだけ作り直す
+	tiles      sheetTiles
 	bmpVersion int
 	checker    *ui.Bitmap
 	// クリップボードの画像（スタンプの影）
@@ -105,7 +103,7 @@ func (a *app) changed() {
 		a.clipSrc = cb
 		a.clipBmp = nil
 		if cb != nil {
-			a.clipBmp = ui.NewBitmap(toPremultiplied(cb, nil)).Pixelated()
+			a.clipBmp = ui.NewBitmap(toPremultiplied(cb)).Pixelated()
 		}
 	}
 	if p := a.ed.Meta().Palette; p != a.palette.Peek() {
@@ -116,40 +114,8 @@ func (a *app) changed() {
 }
 
 func (a *app) updateBitmap() {
-	img := a.ed.Image()
 	a.bmpVersion = a.ed.PixelVersion
-	a.sheetFlip ^= 1
-	dst := a.sheetImgs[a.sheetFlip]
-	if dst == nil || dst.Rect.Dx() != img.W || dst.Rect.Dy() != img.H {
-		dst = nil
-	}
-	dst = toPremultiplied(img, dst)
-	a.sheetImgs[a.sheetFlip] = dst
-	if a.sheetBmp == nil {
-		a.sheetBmp = ui.NewBitmap(dst).Pixelated()
-	} else {
-		a.sheetBmp.Update(dst)
-	}
-}
-
-// toPremultiplied は非乗算の画素を GPU 用の乗算済み RGBA にする
-func toPremultiplied(b *core.Buffer, dst *image.RGBA) *image.RGBA {
-	if dst == nil {
-		dst = image.NewRGBA(image.Rect(0, 0, max(1, b.W), max(1, b.H)))
-	}
-	for i, c := range b.Pix {
-		o := i * 4
-		if c.A == 255 {
-			dst.Pix[o], dst.Pix[o+1], dst.Pix[o+2], dst.Pix[o+3] = c.R, c.G, c.B, 255
-			continue
-		}
-		a := uint32(c.A)
-		dst.Pix[o] = uint8((uint32(c.R)*a + 127) / 255)
-		dst.Pix[o+1] = uint8((uint32(c.G)*a + 127) / 255)
-		dst.Pix[o+2] = uint8((uint32(c.B)*a + 127) / 255)
-		dst.Pix[o+3] = c.A
-	}
-	return dst
+	a.tiles.update(a.ed.Image(), a.ed.TakeDirty())
 }
 
 // makeChecker は透明の下に敷く市松模様（1 ピクセルが 1 マス。拡大して使う）

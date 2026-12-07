@@ -224,7 +224,7 @@ func (a *app) drawStock(p *ui.Painter, r ui.Rect) {
 		case v.interaction == siSwap && v.target != nil:
 			t := offset(v.screenRect(core.Rect{X: v.target.X, Y: v.target.Y, W: m.LupeWidth, H: m.LupeHeight}), r.X, r.Y)
 			src := ed.MarkRect().Intersect(img.Bounds())
-			p.ImageRegion(a.sheetBmp, ui.Rect{X: float32(src.X), Y: float32(src.Y), W: float32(src.W), H: float32(src.H)},
+			a.drawSheetRegion(p, src,
 				ui.Rect{X: t.X, Y: t.Y, W: float32(src.W) * v.zoom, H: float32(src.H) * v.zoom}, ui.ImageOptions{Tint: s.RGBA(255, 255, 255, 0.8)})
 			drawOutline(p, t, false)
 		case v.interaction == siCopy:

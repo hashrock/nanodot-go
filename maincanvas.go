@@ -143,9 +143,9 @@ func drawSheet(p *ui.Painter, a *app, box, sheet ui.Rect, z float32) {
 	if x1 <= x0 || y1 <= y0 {
 		return
 	}
-	src := ui.Rect{X: float32(x0), Y: float32(y0), W: float32(x1 - x0), H: float32(y1 - y0)}
+	src := core.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 	dst := ui.Rect{X: sheet.X + float32(x0)*z, Y: sheet.Y + float32(y0)*z, W: float32(x1-x0) * z, H: float32(y1-y0) * z}
-	p.ImageRegion(a.sheetBmp, src, dst)
+	a.drawSheetRegion(p, src, dst)
 }
 
 // drawGrid は area の中に origin からの間隔 step の線を引く

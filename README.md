@@ -32,7 +32,8 @@ go tool mygo build          # build/darwin-arm64/ に Nanodot.app と .dmg を�
 | `anim.go` | アニメのパネル |
 
 `core.Editor` は signal を持たない。画面は操作のあとに `app.changed()` を呼び、`rev`（signal）を進めて表示を追わせる。
-キャンバスは `Element.Draw` で描き、シートは乗算済み RGBA の `ui.Bitmap`（`Pixelated`）にして `Painter.ImageRegion` で拡大する。
+キャンバスは `Element.Draw` で描き、シートは 128×128 ドットのタイルに分けた乗算済み RGBA の `ui.Bitmap`（`Pixelated`）にして `Painter.ImageRegion` で拡大する。
+画素が変わると `core.Editor.TakeDirty` で変わった範囲を受け取り、そこにかかるタイルだけ変換して `Update` する（`sheettiles.go`）。読み込み・サイズ変更・取り消しのキャンセルなど画像を差し替えたときは全体。
 
 ## ファイルの互換性
 
@@ -68,12 +69,13 @@ Swift 版と同じ形で読み書きするので、同じ PNG を両方のアプ
 - アニメを別ウィンドウにすること（今はメインウィンドウの右下のタブ）。
 - 分割位置・設定の保存（ウィンドウの位置と大きさは MyGo の `StateKey` で次回も同じ）。最近使った項目。
 - 注釈の編集・表示、マップの仮組み、ゲームエンジン用データの書き出し、MCP サーバー、iPad 版の操作、表示言語の切り替え（日本語だけ）。
-- 大きなシートでの最適化。描くたびにシート全体を GPU 用の画像に変換し直す（256×256 なら気にならない）。
+- 大きなシートを縮小して全体を見せると、タイルの数だけ `ImageRegion` を出す（2048×2048 で 256 枚）。
 
 ## MyGo で気づいたこと
 
 - メニュー項目の `Accelerator` は付けていない。ネイティブのメニューのキーがウィンドウの `ui.Shortcut`（文字入力欄にフォーカスがあるときは入力欄が先に受ける）と取り合うのを避けるため、キーはすべて `ui.Shortcut` で受け、メニューはラベルにキーを書いて操作を呼ぶだけにした。
 - `Dialog.Open` / `Save` / `Message` は結果を待つ（メインスレッドで呼ぶと止まる）ので、goroutine で呼んで `Context.Post` / `Window.Update` で戻す。
-- `Bitmap.Update` に渡した `*image.RGBA` は次の `Update` まで書き換えてはいけないので、2 枚を交互に使う。中身は乗算済み RGBA。
+- `Bitmap.Update` に渡した `*image.RGBA` は次の `Update` まで書き換えてはいけないので、タイルごとに 2 枚を交互に使う。中身は乗算済み RGBA。一部だけ書き換える API はないので、タイルを小さくして差分更新の代わりにしている。
+- タイルの境目は装置のピクセルに丸めた同じ座標を両側で使い、半端な拡大率でも隙間や重なりが出ないようにしている。
 - `Element.Draw` は signal を追わないので、`rev` を読む `ui.Effect` から `Repaint` する。ステータスバーの倍率のようにキャンバスの大きさで変わる値は `Element.Size()` を読む。
 - 画面の確認に macOS の `screencapture` を使えない環境（画面収録の許可がない）でも、`Window.CapturePage` でネイティブ UI の画面を PNG にできた（`NANODOT_CAPTURE`）。
