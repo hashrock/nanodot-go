@@ -1038,8 +1038,9 @@ func cmdExportEngine(c *ctx) error {
 	if c.has("folder") {
 		dir = c.get("folder")
 	}
-	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
-		return fmt.Errorf("フォルダー %s がありません", dir)
+	// 書き出し先のフォルダーがなければ作る
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("フォルダー %s を作れません: %v", dir, err)
 	}
 	names, err := core.WriteEngineFiles(filepath.Base(c.path), c.img.W, c.img.H, c.meta, dir)
 	if err != nil {
