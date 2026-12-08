@@ -179,11 +179,11 @@ func (a *app) colorPicker() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			// プレビュー（透明は市松模様が透ける）
 			var prev ui.Element
-			ui.Box().Ref(&prev).Label("描画色").Style(s.Width(36), s.Height(36)).Draw(func(p *ui.Painter, r ui.Rect) {
+			ui.Box().Ref(&prev).Label(T("描画色")).Tooltip(T("ドラッグでスロットへ置ける")).Style(s.Width(36), s.Height(36)).Draw(func(p *ui.Painter, r ui.Rect) {
 				drawChecker(p, a, r, r.X, r.Y, 6)
 				p.Fill(r, styleColor(a.ed.Color), 0)
 				p.Border(r, s.Palette.Border, 1, 0)
-			})
+			}).DragFrom(func() any { return swatchDrag{slot: -1, color: a.ed.Color} })
 			ui.Effect(func() { a.rev.Get(); prev.Repaint() })
 			ui.Column().Style(s.Gap(4), s.Grow(1)).Children(func() {
 				ui.Segmented(a.colorMode, "RGB", "HSL").Style(s.FontSize(11))
@@ -246,64 +246,95 @@ func (a *app) colorPicker() {
 }
 
 // swatchGrid は色見本を隙間なく並べた格子（cols 列）。count 個、color(i) が nil なら空き
-func (a *app) swatchGrid(name string, cols int, count func() int, color func(i int) *core.RGBA, isSelected func(i int) bool,
+// swatchDrag はドラッグしている色（パレット・スロット・カラーピッカーのプレビューから。スロットへ置ける）
+type swatchDrag struct {
+	// slot はスロットからなら、その番号（それ以外は -1）
+	slot  int
+	color core.RGBA
+}
+
+// swatchGrid は色見本を cols 列に隙間なく並べる。色見本は 1 つずつの要素で、ドラッグでスロットへ置ける。
+// slot が true ならスロット（ドロップを受ける）
+func (a *app) swatchGrid(name string, cols int, slot bool, count func() int, color func(i int) *core.RGBA, isSelected func(i int) bool,
 	click func(i int, mods ui.Modifiers), menu func(i int, m *ui.Menu)) {
-	var el ui.Element
-	hit := -1
-	index := func(x, y float32) int {
-		w := el.Bounds().W / float32(cols)
-		if w <= 0 {
-			return -1
-		}
-		i := int(y/w)*cols + int(x/w)
-		if x < 0 || y < 0 || int(x/w) >= cols || i >= count() {
-			return -1
-		}
-		return i
-	}
-	b := ui.Box().Ref(&el).Label(name).
-		Style(s.Width(s.Fill), s.AspectRatio(func() float32 {
-			a.rev.Get()
-			rows := max(1, (count()+cols-1)/cols)
-			return float32(cols) / float32(rows)
-		})).
-		Draw(func(p *ui.Painter, r ui.Rect) {
-			w := r.W / float32(cols)
-			for i := range count() {
-				cell := ui.Rect{X: r.X + float32(i%cols)*w, Y: r.Y + float32(i/cols)*w, W: w, H: w}
-				if c := color(i); c != nil {
-					drawChecker(p, a, cell, cell.X, cell.Y, w/2)
-					p.Fill(cell, styleColor(*c), 0)
-				} else {
-					p.Fill(cell, s.Palette.Background, 0)
-					p.Border(cell, s.Palette.Border, 0.5, 0)
+	dropAt := -1
+	var els []ui.Element
+	ui.DynamicOn(func() int { a.rev.Get(); return count() }, func(n int) {
+		els = make([]ui.Element, n)
+		ui.Row().Label(name).Style(s.Width(s.Fill), s.Wrap(true)).Children(func() {
+			for i := range n {
+				b := ui.Box().Ref(&els[i]).Label(T("%s %d", name, i+1)).
+					Style(s.Width(s.Percent(100/float32(cols))), s.AspectRatio(1)).
+					Draw(func(p *ui.Painter, r ui.Rect) {
+						if i >= count() {
+							return
+						}
+						if c := color(i); c != nil {
+							drawChecker(p, a, r, r.X, r.Y, r.W/2)
+							p.Fill(r, styleColor(*c), 0)
+						} else {
+							p.Fill(r, s.Palette.Background, 0)
+							p.Border(r, s.Palette.Border, 0.5, 0)
+						}
+						if isSelected(i) || dropAt == i {
+							p.Border(r, s.RGB(255, 255, 255), 2, 0)
+							p.Border(ui.Rect{X: r.X - 1, Y: r.Y - 1, W: r.W + 2, H: r.H + 2}, s.RGB(0, 0, 0), 1, 0)
+						}
+					}).
+					OnClick(func() { click(i, a.c.Modifiers()) }).
+					DragFrom(func() any {
+						c := color(i)
+						if c == nil {
+							return nil
+						}
+						from := -1
+						if slot {
+							from = i
+						}
+						return swatchDrag{slot: from, color: *c}
+					})
+				if menu != nil {
+					b.ContextMenu(func(m *ui.Menu) { menu(i, m) })
 				}
-			}
-			for i := range count() {
-				if isSelected(i) {
-					cell := ui.Rect{X: r.X + float32(i%cols)*w, Y: r.Y + float32(i/cols)*w, W: w, H: w}
-					p.Border(cell, s.RGB(255, 255, 255), 2, 0)
-					p.Border(ui.Rect{X: cell.X - 1, Y: cell.Y - 1, W: cell.W + 2, H: cell.H + 2}, s.RGB(0, 0, 0), 1, 0)
+				if slot {
+					b.OnDrop(func(d swatchDrag, _ ui.Point) {
+						dropAt = -1
+						a.dropOnSlot(d, i, a.c.Modifiers()&ui.Alt != 0)
+					}).OnDragOver(func(_ swatchDrag, over bool) {
+						if over {
+							dropAt = i
+						} else if dropAt == i {
+							dropAt = -1
+						}
+						els[i].Repaint()
+					})
 				}
-			}
-		}).
-		OnPointer(func(ev ui.PointerEvent) {
-			if ev.Kind == ui.PointerPress {
-				hit = index(ev.X, ev.Y)
-				if ev.Button == 0 && hit >= 0 {
-					click(hit, ev.Mods)
-				}
-			}
-		}).
-		OnPointerMove(func(x, y float32) { hit = index(x, y) })
-	if menu != nil {
-		b.ContextMenu(func(m *ui.Menu) {
-			if hit >= 0 {
-				menu(hit, m)
 			}
 		})
+	})
+	ui.Effect(func() {
+		a.rev.Get()
+		for _, el := range els {
+			el.Repaint()
+		}
+	})
+}
+
+// dropOnSlot は色見本をスロット i に置く。スロット同士なら入れ替え（copy なら写す）
+func (a *app) dropOnSlot(d swatchDrag, i int, copy bool) {
+	if d.slot == i {
+		return
 	}
-	ui.Effect(func() { a.rev.Get(); el.Repaint() })
+	a.ed.UpdateMeta(func(m *core.SheetMeta) {
+		c := d.color
+		if d.slot >= 0 && !copy {
+			m.Slots[i], m.Slots[d.slot] = &c, m.Slots[i]
+		} else {
+			m.Slots[i] = &c
+		}
+	})
+	a.selectedSlot = i
+	a.changed()
 }
 
 func (a *app) palettePanel() {
@@ -321,7 +352,7 @@ func (a *app) palettePanel() {
 	ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 		ui.Column().Style(s.Gap(6), s.Padding(8)).Children(func() {
 			ui.Select(a.palette, names).Label("パレット").Style(s.FontSize(12), s.Width(s.Fill))
-			a.swatchGrid("パレット", 8,
+			a.swatchGrid(T("パレット"), 8, false,
 				func() int { return len(core.PaletteNamed(a.ed.Meta().Palette).Colors) },
 				func(i int) *core.RGBA { c := core.PaletteNamed(a.ed.Meta().Palette).Colors[i]; return &c },
 				func(i int) bool { return false },
@@ -340,7 +371,7 @@ func (a *app) palettePanel() {
 				}
 				return i >= min(a.selectedSlot, rangeEnd) && i <= max(a.selectedSlot, rangeEnd)
 			}
-			a.swatchGrid("スロット", 8,
+			a.swatchGrid(T("スロット"), 8, true,
 				func() int { return core.SlotCount },
 				func(i int) *core.RGBA { return a.ed.Meta().Slots[i] },
 				inRange,
@@ -406,6 +437,8 @@ func (a *app) palettePanel() {
 
 // colorMenu は色の右クリックメニュー: 描画色に置換
 func (a *app) colorMenu(c core.RGBA, m *ui.Menu) {
+	m.Item(T("使っている場所を点滅")).OnClick(func() { a.flashUsage(c) })
+	m.Separator()
 	m.Item("この色を描画色に置換（シート全体）").OnClick(func() { a.ed.ReplaceColor(c, a.ed.Color, false); a.changed() })
 	m.Item("この色を描画色に置換（マーク範囲）").OnClick(func() { a.ed.ReplaceColor(c, a.ed.Color, true); a.changed() })
 }
@@ -456,6 +489,19 @@ type settingsForm struct {
 	cellW, cellH, lupeW, lupeH, sheetW, sheetH, threshold *ui.Signal[float64]
 	gridOn                                                *ui.Signal[bool]
 	snap                                                  *ui.Signal[string]
+	// lang は表示言語の選択肢の表示名
+	lang *ui.Signal[string]
+}
+
+// snapLabel はスナップ単位の表示名
+func snapLabel(sn core.Snap) string {
+	switch {
+	case !sn.Cell:
+		return T("%d ドット", sn.N)
+	case sn.N <= 1:
+		return T("セル")
+	}
+	return T("セルの 1/%d", sn.N)
 }
 
 func (a *app) openSettings() {
@@ -469,7 +515,12 @@ func (a *app) openSettings() {
 	f.sheetH.Set(float64(a.ed.Image().H))
 	f.threshold.Set(float64(a.dragThreshold))
 	f.gridOn.Set(m.ShowCellGrid)
-	f.snap.Set(m.Snap.Label())
+	f.snap.Set(snapLabel(m.Snap))
+	for _, l := range languageChoices {
+		if l.value == a.language.Peek() {
+			f.lang.Set(T(l.label))
+		}
+	}
 	a.settingsOpen.Set(true)
 }
 
@@ -481,7 +532,7 @@ func (a *app) applySettings() {
 		m.CellHeight = max(1, int(f.cellH.Peek()))
 		m.ShowCellGrid = f.gridOn.Peek()
 		for _, sn := range core.SnapChoices {
-			if sn.Label() == f.snap.Peek() {
+			if snapLabel(sn) == f.snap.Peek() {
 				m.Snap = sn
 			}
 		}
@@ -492,19 +543,34 @@ func (a *app) applySettings() {
 	a.stock.fitted = false
 	a.settingsOpen.Set(false)
 	a.changed()
+	lang := a.language.Peek()
+	for _, l := range languageChoices {
+		if T(l.label) == f.lang.Peek() {
+			lang = l.value
+		}
+	}
+	a.savePrefs()
+	if lang != a.language.Peek() {
+		a.setLanguage(lang)
+	}
 }
 
 func (a *app) newFromSettings() {
 	f := a.settings
-	a.newDocument(max(1, int(f.sheetW.Peek())), max(1, int(f.sheetH.Peek())), max(1, int(f.cellW.Peek())), max(1, int(f.cellH.Peek())))
+	w, h, cw, ch := max(1, int(f.sheetW.Peek())), max(1, int(f.sheetH.Peek())), max(1, int(f.cellW.Peek())), max(1, int(f.cellH.Peek()))
 	a.settingsOpen.Set(false)
+	a.confirmDiscard(func() { a.newDocument(w, h, cw, ch) })
 }
 
 func (a *app) settingsDialog() {
 	f := a.settings
 	snaps := make([]string, len(core.SnapChoices))
 	for i, sn := range core.SnapChoices {
-		snaps[i] = sn.Label()
+		snaps[i] = snapLabel(sn)
+	}
+	langs := make([]string, len(languageChoices))
+	for i, l := range languageChoices {
+		langs[i] = T(l.label)
 	}
 	field := func(name string, v *ui.Signal[float64], hi float64) {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -525,6 +591,10 @@ func (a *app) settingsDialog() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Text("スナップ").Style(s.Width(110), s.FontSize(13))
 			ui.Select(f.snap, snaps).Label("スナップ").Style(s.Width(110))
+		})
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(T("表示言語")).Style(s.Width(110), s.FontSize(13))
+			ui.Select(f.lang, langs).Label(T("表示言語")).Style(s.Width(150))
 		})
 		ui.Checkbox(f.gridOn, "セルのグリッドを表示")
 		ui.Text("シートの大きさを変えると左上を基準に切り詰め・広げます（取り消せます）。").Style(muted, s.MaxLines(3))
