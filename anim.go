@@ -159,8 +159,8 @@ func (a *app) animPanel() {
 		ui.Column().Style(s.Gap(6), s.Padding(8)).Children(func() {
 			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 				ui.Select(f.sel, labels).Label("アニメ").Style(s.FontSize(12), s.Grow(1), s.MinWidth(0))
-				ui.Button("＋").Tooltip("マーク位置を起点にアニメを足す").Style(smallButton).OnClick(a.addAnim)
-				ui.Button("−").Tooltip("アニメを消す").Style(smallButton).OnClick(a.removeAnim).
+				ui.Button("＋").Label(T("アニメを追加")).Tooltip(T("マーク位置を起点にアニメを足す")).Style(smallButton).OnClick(a.addAnim)
+				ui.Button("−").Label(T("アニメを削除")).Tooltip(T("アニメを消す")).Style(smallButton).OnClick(a.removeAnim).
 					Disabled(func() bool { a.rev.Get(); f.sel.Get(); return a.animIndex() < 0 })
 			})
 			// プレビュー（描いた内容がすぐ反映される）
@@ -192,6 +192,13 @@ func (a *app) animPanel() {
 					p.RepaintAfter(next)
 				})
 			ui.Effect(func() { a.rev.Get(); f.sel.Get(); prev.Repaint() })
+			ui.Checkbox(a.onionSkin, T("オニオンスキン")).
+				Tooltip(T("マーク位置がコマと同じとき、メインに前のコマ（赤）と次のコマ（青）を重ねる")).Style(s.FontSize(12))
+			ui.Watch(a.onionSkin.Get, func(v, prev bool) {
+				if v != prev {
+					a.savePrefs()
+				}
+			})
 			ui.Show(func() bool { a.rev.Get(); f.sel.Get(); return a.animIndex() >= 0 }, func() {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 					ui.Text("名前").Style(muted, s.Width(52))
@@ -218,31 +225,21 @@ func (a *app) animPanel() {
 						f.originX.Set(float64(mk.X))
 						f.originY.Set(float64(mk.Y))
 					})
-				}, func() {
-					ui.Text(func() string {
-						a.rev.Get()
-						an, _ := a.currentAnim()
-						return fmt.Sprintf("登録アニメ: %d コマ", len(an.Frames))
-					}).Style(muted)
-				})
+				}, a.frameList)
 				ui.Row().Style(s.Gap(4), s.Wrap(true)).Children(func() {
 					ui.Button("マーク位置を追加").Tooltip("今のマーク位置をコマとして追加（登録アニメにする）").Style(smallButton).OnClick(a.addMarkFrame)
-					ui.Show(func() bool {
-						a.rev.Get()
-						an, _ := a.currentAnim()
-						return an.Mode == core.AnimList && len(an.Frames) > 0
-					}, func() {
-						ui.Button("最後のコマを消す").Style(smallButton).OnClick(func() {
-							a.updateAnim(func(an *core.AnimDef) { an.Frames = an.Frames[:len(an.Frames)-1] })
-						})
-					})
 				})
 				ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
 					ui.Select(f.scale, []string{"1", "2", "3", "4", "6", "8"}).Label("拡大率").Style(s.Width(64), s.FontSize(12))
 					ui.Text("倍で").Style(muted)
 					ui.Button("GIF").Tooltip("アニメ GIF を書き出す").Style(smallButton).OnClick(func() {
 						if an, ok := a.currentAnim(); ok {
-							a.exportAnim(an, a.animScale())
+							a.exportAnim(an, a.animScale(), "gif")
+						}
+					})
+					ui.Button("APNG").Tooltip(T("アニメ PNG（APNG）を書き出す")).Style(smallButton).OnClick(func() {
+						if an, ok := a.currentAnim(); ok {
+							a.exportAnim(an, a.animScale(), "png")
 						}
 					})
 					ui.Button("連番 PNG").Tooltip("フォルダーを選んで連番 PNG を書き出す").Style(smallButton).OnClick(func() {
@@ -299,4 +296,58 @@ func (a *app) drawAnimFrame(p *ui.Painter, r ui.Rect) {
 	}
 	p.StrokeDashed(offset(a.stock.screenRect(an.RectOf(fr)), r.X, r.Y), s.RGBA(26, 204, 102, 0.95), 0, 2)
 	p.RepaintAfter(next)
+}
+
+// frameList は登録アニメのコマの一覧。順序の入れ替え・削除・マーク位置への移動ができる
+func (a *app) frameList() {
+	key := func() string {
+		a.rev.Get()
+		a.anim.sel.Get()
+		an, _ := a.currentAnim()
+		return fmt.Sprint(a.animIndex(), an.Frames)
+	}
+	ui.Text(func() string {
+		a.rev.Get()
+		an, _ := a.currentAnim()
+		return T("登録アニメ: %d コマ", len(an.Frames))
+	}).Style(muted)
+	ui.DynamicOn(key, func(string) {
+		an, ok := a.currentAnim()
+		if !ok {
+			return
+		}
+		ui.Column().Style(s.Gap(2), s.Width(s.Fill)).Children(func() {
+			for i, fr := range an.Frames {
+				n := len(an.Frames)
+				ui.Row().Style(s.Gap(3), s.Align(s.Center)).Children(func() {
+					ui.Button(T("%d. (%d, %d)", i+1, fr.X, fr.Y)).Tooltip(T("マーク位置をこのコマに")).Style(smallButton, s.Grow(1), s.MinWidth(0)).
+						OnClick(func() {
+							a.ed.SetMark(core.Pt(fr.X, fr.Y))
+							a.stock.scrollMarkToVisible(a)
+							a.changed()
+						})
+					ui.Text(T("%d ms", fr.Duration)).Style(muted, s.Width(52), s.TextAlign(s.End))
+					move := func(d int) func() {
+						return func() {
+							a.updateAnim(func(an *core.AnimDef) {
+								j := i + d
+								if j >= 0 && j < len(an.Frames) {
+									an.Frames[i], an.Frames[j] = an.Frames[j], an.Frames[i]
+								}
+							})
+						}
+					}
+					ui.Button("↑").Tooltip(T("前へ")).Label(T("コマ %d を前へ", i+1)).Style(smallButton).Disabled(i == 0).OnClick(move(-1))
+					ui.Button("↓").Tooltip(T("後ろへ")).Label(T("コマ %d を後ろへ", i+1)).Style(smallButton).Disabled(i == n-1).OnClick(move(1))
+					ui.Button("×").Tooltip(T("このコマを消す")).Label(T("コマ %d を消す", i+1)).Style(smallButton).OnClick(func() {
+						a.updateAnim(func(an *core.AnimDef) {
+							if i < len(an.Frames) {
+								an.Frames = append(an.Frames[:i:i], an.Frames[i+1:]...)
+							}
+						})
+					})
+				})
+			}
+		})
+	})
 }

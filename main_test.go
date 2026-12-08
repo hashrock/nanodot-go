@@ -260,7 +260,7 @@ func TestAnimPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("＋"); err != nil {
+	if err := tt.Click("アニメを追加"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
