@@ -123,6 +123,22 @@ nanodot-cli export-engine hero.png --folder out/
 - iPad 版の操作（指・ペンの操作）。
 - 大きなシートを縮小して全体を見せると、タイルの数だけ `ImageRegion` を出す（2048×2048 で 256 枚）。
 
+## MyGo へのパッチ
+
+iPad で Apple Pencil を使えるよう、MyGo v1.0.0-beta.2 にパッチを当てて使っている（egoist/mygo#3132 が直るまで）。
+- iOS で、文字を編集していないときは Apple Pencil を iPadOS の手書き入力（スクリブル）に渡さない（`UIScribbleInteraction`）。
+- ペンを `PointerPen` として、筆圧（0〜1）つきで届ける。
+
+`go.mod` の `replace github.com/egoist/mygo => ../mygo` で、隣のフォルダーに置いたパッチ済みの MyGo を使う。用意するには:
+
+```sh
+git clone --branch v1.0.0-beta.2 https://github.com/egoist/mygo.git ../mygo
+git -C ../mygo switch -c nanodot-patch
+git -C ../mygo am "$PWD/patches/mygo-pencil.patch"
+```
+
+MyGo の次の版で直っていたら、`replace` と `patches/` を消して版を上げる。
+
 ## MyGo で気づいたこと
 
 - メニュー項目の `Accelerator` は付けていない。ネイティブのメニューのキーがウィンドウの `ui.Shortcut`（文字入力欄にフォーカスがあるときは入力欄が先に受ける）と取り合うのを避けるため、キーはすべて `ui.Shortcut` で受け、メニューはラベルにキーを書いて操作を呼ぶだけにした。
