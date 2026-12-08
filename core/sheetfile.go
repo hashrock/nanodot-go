@@ -226,3 +226,6 @@ func WritePNGSequence(frames []ExportFrame, dir, base string) ([]string, error) 
 	}
 	return out, nil
 }
+
+// WriteFileAtomic は一時ファイルに書いてから置き換える（CLI など外から使う）
+func WriteFileAtomic(path string, data []byte) error { return writeAtomic(path, data) }
