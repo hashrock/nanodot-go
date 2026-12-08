@@ -86,4 +86,6 @@ func iconTextButton(icon *ui.SVG, text, tip string) ui.Element {
 	return b
 }
 
-var iconButtonStyle = s.Of(s.Padding(3, 5))
+// iconButtonStyle はアイコンだけのボタン: 枠と地の色をなくし、ポインターが乗ったときと押したときだけ地を出す
+var iconButtonStyle = s.Of(s.Padding(3, 5), s.BorderWidth(0), s.Background(s.Transparent),
+	s.Hover(s.Background(s.Palette.SurfaceHover)), s.Pressed(s.Background(s.Palette.SurfacePressed)))
