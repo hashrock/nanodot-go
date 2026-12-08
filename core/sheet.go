@@ -1,11 +1,11 @@
 package core
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -146,9 +146,10 @@ type SheetMeta struct {
 	// Slots は 64 個の色置き場（nil は空き）。指す色は書き換えない（差し替える）
 	Slots []*RGBA
 	Anims []AnimDef
-	// Annotations と Maps はこの版では編集しないので、読んだ JSON をそのまま書き戻す（Swift 版との互換のため）
-	Annotations json.RawMessage
-	Maps        json.RawMessage
+	// Annotations は設定のあるセルだけの注釈（行・列の順）
+	Annotations []CellAnnotation
+	// Maps はマップの仮組み
+	Maps []TileMapDef
 	// Extra は知らないキー。そのまま書き戻す
 	Extra map[string]json.RawMessage
 }
@@ -170,6 +171,11 @@ func (m SheetMeta) Clone() SheetMeta {
 		a.Frames = append([]AnimFrame{}, a.Frames...)
 		c.Anims[i] = a
 	}
+	c.Annotations = slices.Clone(m.Annotations)
+	c.Maps = make([]TileMapDef, len(m.Maps))
+	for i, mp := range m.Maps {
+		c.Maps[i] = mp.Clone()
+	}
 	if m.Extra != nil {
 		c.Extra = make(map[string]json.RawMessage, len(m.Extra))
 		for k, v := range m.Extra {
@@ -185,6 +191,14 @@ func (m SheetMeta) Document() SheetMeta {
 	d.Mark = Point{}
 	d.LupeWidth, d.LupeHeight = 0, 0
 	d.Snap = SnapCell(1)
+	// マップの ID は開いている間だけのもの
+	if len(m.Maps) > 0 {
+		d.Maps = make([]TileMapDef, len(m.Maps))
+		for i, mp := range m.Maps {
+			mp.ID = 0
+			d.Maps[i] = mp
+		}
+	}
 	return d
 }
 
@@ -200,6 +214,18 @@ func (m SheetMeta) DocumentEqual(o SheetMeta) bool {
 		}
 	}
 	a.Slots, b.Slots = nil, nil
+	// 空と nil は同じとみなす
+	for _, d := range []*SheetMeta{&a, &b} {
+		if len(d.Annotations) == 0 {
+			d.Annotations = nil
+		}
+		if len(d.Maps) == 0 {
+			d.Maps = nil
+		}
+		if len(d.Anims) == 0 {
+			d.Anims = nil
+		}
+	}
 	return reflect.DeepEqual(a, b)
 }
 
@@ -253,11 +279,12 @@ func (m SheetMeta) MarshalJSON() ([]byte, error) {
 	if anims == nil {
 		anims = []AnimDef{}
 	}
-	raw := func(r json.RawMessage) any {
-		if len(bytes.TrimSpace(r)) == 0 {
-			return []any{}
-		}
-		return r
+	annotations, maps := m.Annotations, m.Maps
+	if annotations == nil {
+		annotations = []CellAnnotation{}
+	}
+	if maps == nil {
+		maps = []TileMapDef{}
 	}
 	out["cellWidth"] = m.CellWidth
 	out["cellHeight"] = m.CellHeight
@@ -269,8 +296,8 @@ func (m SheetMeta) MarshalJSON() ([]byte, error) {
 	out["palette"] = m.Palette
 	out["slots"] = slots
 	out["anims"] = anims
-	out["annotations"] = raw(m.Annotations)
-	out["maps"] = raw(m.Maps)
+	out["annotations"] = annotations
+	out["maps"] = maps
 	return json.MarshalIndent(out, "", "  ")
 }
 
@@ -339,11 +366,28 @@ func (m *SheetMeta) UnmarshalJSON(b []byte) error {
 			}
 		}
 	}
+	// 注釈とマップは 1 件ずつ読み、読めないものは飛ばす
 	if r, ok := obj["annotations"]; ok {
-		d.Annotations = append(json.RawMessage(nil), r...)
+		var list []json.RawMessage
+		if json.Unmarshal(r, &list) == nil {
+			for _, ar := range list {
+				var a CellAnnotation
+				if json.Unmarshal(ar, &a) == nil {
+					d.Annotations = append(d.Annotations, a)
+				}
+			}
+		}
 	}
 	if r, ok := obj["maps"]; ok {
-		d.Maps = append(json.RawMessage(nil), r...)
+		var list []json.RawMessage
+		if json.Unmarshal(r, &list) == nil {
+			for _, mr := range list {
+				var mp TileMapDef
+				if json.Unmarshal(mr, &mp) == nil {
+					d.Maps = append(d.Maps, mp)
+				}
+			}
+		}
 	}
 	for k, v := range obj {
 		if !metaKeys[k] {

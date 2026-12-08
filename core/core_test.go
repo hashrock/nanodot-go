@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -565,7 +566,9 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	a.Mode = AnimList
 	a.Frames = []AnimFrame{{X: 1, Y: 2, Duration: 100}}
 	meta.Anims = []AnimDef{a}
-	meta.Maps = json.RawMessage(`[{"name":"村の広場","width":2,"height":1,"layers":[]}]`)
+	var mp TileMapDef
+	_ = json.Unmarshal([]byte(`{"name":"村の広場","width":2,"height":1,"layers":[]}`), &mp)
+	meta.Maps = []TileMapDef{mp}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "sheet.png")
 	if err := SaveSheet(img, meta, path); err != nil {
@@ -587,9 +590,8 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	eq(t, *m.Slots[3], RGB(9, 8, 7))
 	eq(t, m.Anims[0].Frames[0].X, 1)
 	eq(t, m.Anims[0].Mode, AnimList)
-	var maps []map[string]any
-	_ = json.Unmarshal(m.Maps, &maps)
-	eq(t, maps[0]["name"].(string), "村の広場")
+	eq(t, m.Maps[0].Name, "村の広場")
+	eq(t, fmt.Sprint(m.Maps[0].Layers[0].Tiles), "[-1 -1]", "レイヤーのないマップは空のレイヤー 1 枚")
 	// 上書き
 	img.Set(2, 2, RGBA{7, 7, 7, 255})
 	meta.CellWidth = 12
@@ -749,9 +751,7 @@ func TestReadSwiftSidecar(t *testing.T) {
 	// 書き戻しても注釈は残る
 	out, _ := EncodeMeta(*m)
 	back, _ := DecodeMeta(out)
-	var anns []map[string]any
-	_ = json.Unmarshal(back.Annotations, &anns)
-	eq(t, anns[0]["name"].(string), "木")
+	eq(t, back.Annotations[0].Name, "木")
 	// Swift 版の AnimDef はすべてのキーが要る
 	var obj struct {
 		Anims []map[string]any `json:"anims"`
