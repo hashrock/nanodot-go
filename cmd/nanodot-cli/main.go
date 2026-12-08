@@ -264,7 +264,9 @@ func init() {
 			}},
 		{name: "maps", help: "マップの一覧（番号・名前・大きさ・レイヤー名）", exists: true, run: cmdMaps},
 		{name: "get-map", args: "[--map 名前か番号]", help: "マップのタイル。各レイヤーの rows は行ごとのセル番号（-1 は空）", exists: true, run: cmdGetMap,
-			flags: func(_ *flag.FlagSet, c *ctx) { c.str("map", "", "マップの名前か番号（省略時は最初のマップ）") }},
+			flags: func(_ *flag.FlagSet, c *ctx) {
+				c.str("map", "", "マップの名前か番号（省略時は最初のマップ）")
+			}},
 		{name: "create-map", args: "--name N --width W --height H [--layers 2]", help: "マップを作る", exists: true, run: cmdCreateMap,
 			flags: func(_ *flag.FlagSet, c *ctx) {
 				c.str("name", "", "名前")
@@ -284,7 +286,9 @@ func init() {
 				c.str("resize-height", "", "先にマップの縦幅を変える")
 			}},
 		{name: "export-engine", args: "[--folder DIR]", help: "ゲームエンジン用データ（<名前>.atlas.json と <名前>.<マップ名>.tmj）を書き出す", exists: true, run: cmdExportEngine,
-			flags: func(_ *flag.FlagSet, c *ctx) { c.str("folder", "", "書き出し先（省略時は PNG と同じフォルダー）") }},
+			flags: func(_ *flag.FlagSet, c *ctx) {
+				c.str("folder", "", "書き出し先（省略時は PNG と同じフォルダー）")
+			}},
 	}
 }
 
