@@ -89,7 +89,7 @@ func (a *app) updateAnim(fn func(an *core.AnimDef)) {
 // addAnim は今のマーク位置を起点に、ルーペの大きさのコマを横に 3 枚並べたアニメを足す
 func (a *app) addAnim() {
 	m := a.ed.Meta()
-	an := core.NewAnimDef(fmt.Sprintf("アニメ %d", len(m.Anims)+1), m.LupeWidth, m.LupeHeight)
+	an := core.NewAnimDef(T("アニメ %d", len(m.Anims)+1), m.LupeWidth, m.LupeHeight)
 	an.OriginX, an.OriginY = m.Mark.X, m.Mark.Y
 	a.ed.UpdateMeta(func(m *core.SheetMeta) { m.Anims = append(m.Anims, an) })
 	a.changed()
@@ -151,21 +151,21 @@ func (a *app) animPanel() {
 			a.updateAnim(func(an *core.AnimDef) { put(an, int(v)) })
 		})
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-			ui.Text(name).Style(muted, s.Width(52))
-			ui.NumberInput(sig, lo, hi, 1).Label(name).Style(s.Width(96), s.FontSize(12))
+			ui.Text(T(name)).Style(muted, s.Width(52))
+			ui.NumberInput(sig, lo, hi, 1).Label(T(name)).Style(s.Width(96), s.FontSize(12))
 		})
 	}
 	ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 		ui.Column().Style(s.Gap(6), s.Padding(8)).Children(func() {
 			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
-				ui.Select(f.sel, labels).Label("アニメ").Style(s.FontSize(12), s.Grow(1), s.MinWidth(0))
+				ui.Select(f.sel, labels).Label(T("アニメ")).Style(s.FontSize(12), s.Grow(1), s.MinWidth(0))
 				ui.Button("＋").Label(T("アニメを追加")).Tooltip(T("マーク位置を起点にアニメを足す")).Style(smallButton).OnClick(a.addAnim)
 				ui.Button("−").Label(T("アニメを削除")).Tooltip(T("アニメを消す")).Style(smallButton).OnClick(a.removeAnim).
 					Disabled(func() bool { a.rev.Get(); f.sel.Get(); return a.animIndex() < 0 })
 			})
 			// プレビュー（描いた内容がすぐ反映される）
 			var prev ui.Element
-			ui.Box().Ref(&prev).Label("アニメのプレビュー").Style(s.Width(s.Fill), s.Height(120), s.Background(canvasBackground), s.Radius(4)).
+			ui.Box().Ref(&prev).Label(T("アニメのプレビュー")).Style(s.Width(s.Fill), s.Height(120), s.Background(canvasBackground), s.Radius(4)).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					an, ok := a.currentAnim()
 					if !ok {
@@ -201,7 +201,7 @@ func (a *app) animPanel() {
 			})
 			ui.Show(func() bool { a.rev.Get(); f.sel.Get(); return a.animIndex() >= 0 }, func() {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					ui.Text("名前").Style(muted, s.Width(52))
+					ui.Text(T("名前")).Style(muted, s.Width(52))
 					ui.TextInput(f.name).OnSubmit(func() {
 						name := strings.TrimSpace(f.name.Peek())
 						if name != "" {
@@ -209,7 +209,7 @@ func (a *app) animPanel() {
 							a.updateAnim(func(an *core.AnimDef) { an.Name = name })
 							a.selectAnim(i)
 						}
-					}).Label("アニメの名前").Style(s.Grow(1), s.FontSize(12))
+					}).Label(T("アニメの名前")).Style(s.Grow(1), s.FontSize(12))
 				})
 				num("コマ幅", f.frameW, 1, 1024, func(an *core.AnimDef, v int) { an.FrameWidth = v })
 				num("コマ高さ", f.frameH, 1, 1024, func(an *core.AnimDef, v int) { an.FrameHeight = v })
@@ -220,19 +220,19 @@ func (a *app) animPanel() {
 					num("行数", f.rows, 1, 64, func(an *core.AnimDef, v int) { an.Rows = v })
 					num("枚数", f.count, 1, 256, func(an *core.AnimDef, v int) { an.Count = v })
 					num("間隔 ms", f.iv, 10, 5000, func(an *core.AnimDef, v int) { an.Interval = v })
-					ui.Button("起点をマーク位置に").Style(smallButton).OnClick(func() {
+					ui.Button(T("起点をマーク位置に")).Style(smallButton).OnClick(func() {
 						mk := a.ed.Meta().Mark
 						f.originX.Set(float64(mk.X))
 						f.originY.Set(float64(mk.Y))
 					})
 				}, a.frameList)
 				ui.Row().Style(s.Gap(4), s.Wrap(true)).Children(func() {
-					ui.Button("マーク位置を追加").Tooltip("今のマーク位置をコマとして追加（登録アニメにする）").Style(smallButton).OnClick(a.addMarkFrame)
+					ui.Button(T("マーク位置を追加")).Tooltip(T("今のマーク位置をコマとして追加（登録アニメにする）")).Style(smallButton).OnClick(a.addMarkFrame)
 				})
 				ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
-					ui.Select(f.scale, []string{"1", "2", "3", "4", "6", "8"}).Label("拡大率").Style(s.Width(64), s.FontSize(12))
-					ui.Text("倍で").Style(muted)
-					ui.Button("GIF").Tooltip("アニメ GIF を書き出す").Style(smallButton).OnClick(func() {
+					ui.Select(f.scale, []string{"1", "2", "3", "4", "6", "8"}).Label(T("拡大率")).Style(s.Width(64), s.FontSize(12))
+					ui.Text(T("倍で")).Style(muted)
+					ui.Button("GIF").Tooltip(T("アニメ GIF を書き出す")).Style(smallButton).OnClick(func() {
 						if an, ok := a.currentAnim(); ok {
 							a.exportAnim(an, a.animScale(), "gif")
 						}
@@ -242,7 +242,7 @@ func (a *app) animPanel() {
 							a.exportAnim(an, a.animScale(), "png")
 						}
 					})
-					ui.Button("連番 PNG").Tooltip("フォルダーを選んで連番 PNG を書き出す").Style(smallButton).OnClick(func() {
+					ui.Button(T("連番 PNG")).Tooltip(T("フォルダーを選んで連番 PNG を書き出す")).Style(smallButton).OnClick(func() {
 						if an, ok := a.currentAnim(); ok {
 							a.exportPNGSequence(an, a.animScale())
 						}
@@ -266,16 +266,16 @@ func (a *app) exportPNGSequence(anim core.AnimDef, scale int) {
 	frames := core.AnimFramesOf(anim, a.ed.Image(), scale)
 	base := strings.TrimSuffix(a.documentName(), filepath.Ext(a.documentName())) + "-" + anim.Name
 	go func() {
-		dirs, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: "連番 PNG の書き出し先", Directory: true, CreateDirectories: true})
+		dirs, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: T("連番 PNG の書き出し先"), Directory: true, CreateDirectories: true})
 		if err != nil || len(dirs) == 0 {
 			return
 		}
 		paths, err := core.WritePNGSequence(frames, dirs[0], base)
 		c.Post(func() {
 			if err != nil {
-				a.alert("書き出せませんでした", err.Error())
+				a.alert(T("書き出せませんでした"), err.Error())
 			} else {
-				a.say(fmt.Sprintf("%d 枚書き出しました: %s", len(paths), dirs[0]))
+				a.say(T("%d 枚書き出しました: %s", len(paths), dirs[0]))
 			}
 		})
 	}()

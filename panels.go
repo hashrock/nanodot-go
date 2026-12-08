@@ -24,7 +24,7 @@ var (
 
 // toolButton はツールの切り替えボタン
 func (a *app) toolButton(t core.Tool, text string) {
-	ui.Button(text).Tooltip(t.DisplayName()).
+	ui.Button(T(text)).Tooltip(T(t.DisplayName())).
 		Style(smallButton, s.Dynamic(func() s.Attr {
 			a.rev.Get()
 			if a.ed.Tool() == t {
@@ -36,14 +36,14 @@ func (a *app) toolButton(t core.Tool, text string) {
 }
 
 func (a *app) opButton(text, tip string, op core.RegionOp, enabled ...func() bool) {
-	b := ui.Button(text).Tooltip(tip).Style(smallButton).OnClick(func() { a.apply(op) })
+	b := ui.Button(T(text)).Tooltip(T(tip)).Style(smallButton).OnClick(func() { a.apply(op) })
 	if len(enabled) > 0 {
 		b.Disabled(func() bool { a.rev.Get(); return !enabled[0]() })
 	}
 }
 
 func (a *app) toolbar() {
-	ui.Row().Style(toolbarStyle).KeepFocus().Label("ツールバー").Children(func() {
+	ui.Row().Style(toolbarStyle).KeepFocus().Label(T("ツールバー")).Children(func() {
 		a.toolButton(core.ToolPen, "ペン")
 		a.toolButton(core.ToolEraser, "消しゴム")
 		a.toolButton(core.ToolFill, "塗りつぶし")
@@ -53,7 +53,7 @@ func (a *app) toolbar() {
 		a.toolButton(core.ToolSelect, "選択")
 		filled := ui.NewSignal(a.ed.ShapeFilled)
 		ui.Watch(filled.Get, func(v, _ bool) { a.ed.ShapeFilled = v; a.changed() })
-		ui.Checkbox(filled, "塗り").Style(s.FontSize(12))
+		ui.Checkbox(filled, T("塗り")).Style(s.FontSize(12))
 		sizes := make([]string, len(core.PenSizes))
 		for i, n := range core.PenSizes {
 			sizes[i] = strconv.Itoa(n)
@@ -65,7 +65,7 @@ func (a *app) toolbar() {
 				a.changed()
 			}
 		})
-		ui.Select(penSize, sizes).Label("ペンの太さ").Tooltip("ペンと消しゴムの太さ").Style(s.FontSize(12), s.Width(64))
+		ui.Select(penSize, sizes).Label(T("ペンの太さ")).Tooltip(T("ペンと消しゴムの太さ")).Style(s.FontSize(12), s.Width(64))
 		ui.Box().Style(separator)
 		a.opButton("⇆", "左右反転", core.RegionOp{Kind: core.OpFlipH})
 		a.opButton("⇅", "上下反転", core.RegionOp{Kind: core.OpFlipV})
@@ -78,18 +78,18 @@ func (a *app) toolbar() {
 		a.opButton("消去", "消去 (Delete)", core.RegionOp{Kind: core.OpClear})
 		a.opButton("塗る", "描画色で塗りつぶし (⌥Delete)", core.RegionOp{Kind: core.OpFill})
 		ui.Box().Style(separator)
-		ui.Button("↶").Tooltip("取り消す (⌘Z)").Style(smallButton).
+		ui.Button("↶").Tooltip(T("取り消す (⌘Z)")).Style(smallButton).
 			Disabled(func() bool { a.rev.Get(); return !a.ed.CanUndo() && !a.ed.IsFloating() }).OnClick(a.undo)
-		ui.Button("↷").Tooltip("やり直す (⇧⌘Z)").Style(smallButton).
+		ui.Button("↷").Tooltip(T("やり直す (⇧⌘Z)")).Style(smallButton).
 			Disabled(func() bool { a.rev.Get(); return !a.ed.CanRedo() }).OnClick(a.redo)
 		ui.Show(func() bool { a.rev.Get(); return a.ed.IsFloating() }, func() {
 			ui.Box().Style(separator)
-			ui.Button("✓ 確定").Tooltip("確定 (Return)").Style(smallButton).OnClick(a.commit)
-			ui.Button("✕ キャンセル").Tooltip("キャンセル (Esc)").Style(smallButton).OnClick(a.escape)
+			ui.Button(T("✓ 確定")).Tooltip(T("確定 (Return)")).Style(smallButton).OnClick(a.commit)
+			ui.Button(T("✕ キャンセル")).Tooltip(T("キャンセル (Esc)")).Style(smallButton).OnClick(a.escape)
 		})
 		ui.Spacer()
-		ui.Button("ルーペ=セル").Tooltip("ルーペをセルの大きさに").Style(smallButton).OnClick(a.lupeToCell)
-		ui.Button("設定").Style(smallButton).OnClick(a.openSettings)
+		ui.Button(T("ルーペ=セル")).Tooltip(T("ルーペをセルの大きさに")).Style(smallButton).OnClick(a.lupeToCell)
+		ui.Button(T("設定")).Style(smallButton).OnClick(a.openSettings)
 	})
 }
 
@@ -114,15 +114,15 @@ func (a *app) statusBar() {
 				v := mainView{w: sz.Width, h: sz.Height}
 				zoom = fmt.Sprintf("  ×%g", math.Round(float64(v.zoom(a))*100)/100)
 			}
-			return fmt.Sprintf("マーク (%d, %d)  ルーペ %d×%d  シート %d×%d  セル %d×%d  スナップ %s%s",
-				m.Mark.X, m.Mark.Y, m.LupeWidth, m.LupeHeight, img.W, img.H, m.CellWidth, m.CellHeight, m.Snap.Label(), zoom)
+			return T("マーク (%d, %d)  ルーペ %d×%d  シート %d×%d  セル %d×%d  スナップ %s%s",
+				m.Mark.X, m.Mark.Y, m.LupeWidth, m.LupeHeight, img.W, img.H, m.CellWidth, m.CellHeight, snapLabel(m.Snap), zoom)
 		}).Style(muted)
 		ui.Spacer()
 		ui.Text(func() string { return a.status.Get() }).Style(muted, s.NoWrap(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 		ui.Text(func() string {
 			a.rev.Get()
 			if l := a.ed.UndoLabel(); l != "" {
-				return "取り消し: " + l
+				return T("取り消し: %s", T(l))
 			}
 			return ""
 		}).Style(muted)
@@ -143,7 +143,7 @@ func (a *app) gradSlider(name string, get func() float64, set func(float64), gra
 			}
 			set(math.Max(0, math.Min(1, float64((x-6)/w))))
 		}
-		ui.Box().Ref(&el).Label(name+" のスライダー").Style(s.Grow(1), s.Height(18), s.Cursor(s.CursorPointer)).
+		ui.Box().Ref(&el).Label(T("%s のスライダー", name)).Style(s.Grow(1), s.Height(18), s.Cursor(s.CursorPointer)).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				bar := ui.Rect{X: r.X + 6, Y: r.Y + 3, W: r.W - 12, H: r.H - 6}
 				drawChecker(p, a, bar, bar.X, bar.Y, 4)
@@ -190,7 +190,7 @@ func (a *app) colorPicker() {
 				ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 					ui.Text("#").Style(muted)
 					ui.TextInput(a.hexText).OnSubmit(a.applyHex).MaxLength(9).
-						Label("16 進数").Style(s.FontSize(12), s.Grow(1), s.MinWidth(0)).OnFocusLeave(a.applyHex)
+						Label(T("16 進数")).Style(s.FontSize(12), s.Grow(1), s.MinWidth(0)).OnFocusLeave(a.applyHex)
 				})
 			})
 		})
@@ -241,7 +241,7 @@ func (a *app) colorPicker() {
 			a.hexText.Set(c.Hex()[1:])
 			a.changed()
 		}, func(t float64) core.RGBA { c := a.ed.Color; c.A = u8(t); return c }, v)
-		ui.Text("右クリック: スポイト / 右ドラッグ: コピーしてスタンプ").Style(muted, s.MaxLines(3))
+		ui.Text(T("右クリック: スポイト / 右ドラッグ: コピーしてスタンプ")).Style(muted, s.MaxLines(3))
 	})
 }
 
@@ -338,10 +338,20 @@ func (a *app) dropOnSlot(d swatchDrag, i int, copy bool) {
 }
 
 func (a *app) palettePanel() {
+	// 同梱パレットの名前は日本語のまま保存し、表示のときに訳す
 	names := make([]string, len(core.Palettes))
 	for i, p := range core.Palettes {
-		names[i] = p.Name
+		names[i] = T(p.Name)
 	}
+	shown := ui.NewSignal(T(a.palette.Peek()))
+	ui.Watch(a.palette.Get, func(v, _ string) { shown.Set(T(v)) })
+	ui.Watch(shown.Get, func(v, _ string) {
+		for _, p := range core.Palettes {
+			if T(p.Name) == v && a.palette.Peek() != p.Name {
+				a.palette.Set(p.Name)
+			}
+		}
+	})
 	ui.Watch(a.palette.Get, func(v, _ string) {
 		if a.ed.Meta().Palette != v {
 			a.ed.UpdateMeta(func(m *core.SheetMeta) { m.Palette = v })
@@ -351,7 +361,7 @@ func (a *app) palettePanel() {
 	rangeEnd := -1
 	ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 		ui.Column().Style(s.Gap(6), s.Padding(8)).Children(func() {
-			ui.Select(a.palette, names).Label("パレット").Style(s.FontSize(12), s.Width(s.Fill))
+			ui.Select(shown, names).Label(T("パレット")).Style(s.FontSize(12), s.Width(s.Fill))
 			a.swatchGrid(T("パレット"), 8, false,
 				func() int { return len(core.PaletteNamed(a.ed.Meta().Palette).Colors) },
 				func(i int) *core.RGBA { c := core.PaletteNamed(a.ed.Meta().Palette).Colors[i]; return &c },
@@ -361,7 +371,7 @@ func (a *app) palettePanel() {
 					c := core.PaletteNamed(a.ed.Meta().Palette).Colors[i]
 					a.colorMenu(c, m)
 				})
-			ui.Text("スロット").Style(muted)
+			ui.Text(T("スロット")).Style(muted)
 			inRange := func(i int) bool {
 				if a.selectedSlot < 0 {
 					return false
@@ -388,15 +398,15 @@ func (a *app) palettePanel() {
 					a.changed()
 				},
 				func(i int, m *ui.Menu) {
-					m.Item("描画色で上書き").OnClick(func() { a.setSlot(i, &a.ed.Color) })
-					m.Item("消去").OnClick(func() { a.setSlot(i, nil) })
+					m.Item(T("描画色で上書き")).OnClick(func() { a.setSlot(i, &a.ed.Color) })
+					m.Item(T("消去")).OnClick(func() { a.setSlot(i, nil) })
 					if c := a.ed.Meta().Slots[i]; c != nil {
 						m.Separator()
 						a.colorMenu(*c, m)
 					}
 					m.Separator()
-					m.Item("パレットの色をスロットに追加").OnClick(a.addPaletteToSlots)
-					m.Item("すべて消去").OnClick(func() {
+					m.Item(T("パレットの色をスロットに追加")).OnClick(a.addPaletteToSlots)
+					m.Item(T("すべて消去")).OnClick(func() {
 						a.ed.UpdateMeta(func(m *core.SheetMeta) { m.Slots = make([]*core.RGBA, core.SlotCount) })
 						a.changed()
 					})
@@ -410,7 +420,7 @@ func (a *app) palettePanel() {
 					c := a.ed.Meta().Slots[a.selectedSlot]
 					return c == nil || *c != a.ed.Color
 				}, func() {
-					ui.Button("スロットに登録").Tooltip("選んでいるスロットに描画色を置く (⌘↩)").Style(smallButton).
+					ui.Button(T("スロットに登録")).Tooltip(T("選んでいるスロットに描画色を置く (⌘↩)")).Style(smallButton).
 						OnClick(func() { a.setSlot(a.selectedSlot, &a.ed.Color) })
 				})
 				ui.Show(func() bool { a.rev.Get(); return a.selectedSlot >= 0 && rangeEnd >= 0 }, func() {
@@ -420,10 +430,10 @@ func (a *app) palettePanel() {
 							a.changed()
 						}
 					}
-					ui.Button("グラデーション RGB").Style(smallButton).OnClick(rng(func(sl []*core.RGBA, lo, hi int) []*core.RGBA { return core.SlotGradient(sl, lo, hi, false) }))
+					ui.Button(T("グラデーション RGB")).Style(smallButton).OnClick(rng(func(sl []*core.RGBA, lo, hi int) []*core.RGBA { return core.SlotGradient(sl, lo, hi, false) }))
 					ui.Button("HSL").Style(smallButton).OnClick(rng(func(sl []*core.RGBA, lo, hi int) []*core.RGBA { return core.SlotGradient(sl, lo, hi, true) }))
-					ui.Button("反転").Style(smallButton).OnClick(rng(core.SlotReversed))
-					ui.Button("消去").Style(smallButton).OnClick(rng(func(sl []*core.RGBA, lo, hi int) []*core.RGBA {
+					ui.Button(T("反転")).Style(smallButton).OnClick(rng(core.SlotReversed))
+					ui.Button(T("消去")).Style(smallButton).OnClick(rng(func(sl []*core.RGBA, lo, hi int) []*core.RGBA {
 						for k := min(lo, hi); k <= max(lo, hi); k++ {
 							sl[k] = nil
 						}
@@ -439,8 +449,8 @@ func (a *app) palettePanel() {
 func (a *app) colorMenu(c core.RGBA, m *ui.Menu) {
 	m.Item(T("使っている場所を点滅")).OnClick(func() { a.flashUsage(c) })
 	m.Separator()
-	m.Item("この色を描画色に置換（シート全体）").OnClick(func() { a.ed.ReplaceColor(c, a.ed.Color, false); a.changed() })
-	m.Item("この色を描画色に置換（マーク範囲）").OnClick(func() { a.ed.ReplaceColor(c, a.ed.Color, true); a.changed() })
+	m.Item(T("この色を描画色に置換（シート全体）")).OnClick(func() { a.ed.ReplaceColor(c, a.ed.Color, false); a.changed() })
+	m.Item(T("この色を描画色に置換（マーク範囲）")).OnClick(func() { a.ed.ReplaceColor(c, a.ed.Color, true); a.changed() })
 }
 
 func (a *app) setSlot(i int, c *core.RGBA) {
@@ -574,13 +584,13 @@ func (a *app) settingsDialog() {
 	}
 	field := func(name string, v *ui.Signal[float64], hi float64) {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Text(name).Style(s.Width(110), s.FontSize(13))
-			ui.NumberInput(v, 1, hi, 1).Label(name).Style(s.Width(110))
+			ui.Text(T(name)).Style(s.Width(110), s.FontSize(13))
+			ui.NumberInput(v, 1, hi, 1).Label(T(name)).Style(s.Width(110))
 		})
 	}
 	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
 		panel.Style(s.Gap(8), s.Padding(20), s.Width(320))
-		ui.Text("設定").Style(s.FontSize(17), s.FontWeight(s.Bold))
+		ui.Text(T("設定")).Style(s.FontSize(17), s.FontWeight(s.Bold))
 		field("セルの幅", f.cellW, 1024)
 		field("セルの高さ", f.cellH, 1024)
 		field("ルーペの幅", f.lupeW, 1024)
@@ -589,20 +599,20 @@ func (a *app) settingsDialog() {
 		field("シートの高さ", f.sheetH, 8192)
 		field("右ドラッグのしきい値", f.threshold, 64)
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Text("スナップ").Style(s.Width(110), s.FontSize(13))
-			ui.Select(f.snap, snaps).Label("スナップ").Style(s.Width(110))
+			ui.Text(T("スナップ")).Style(s.Width(110), s.FontSize(13))
+			ui.Select(f.snap, snaps).Label(T("スナップ")).Style(s.Width(110))
 		})
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Text(T("表示言語")).Style(s.Width(110), s.FontSize(13))
 			ui.Select(f.lang, langs).Label(T("表示言語")).Style(s.Width(150))
 		})
-		ui.Checkbox(f.gridOn, "セルのグリッドを表示")
-		ui.Text("シートの大きさを変えると左上を基準に切り詰め・広げます（取り消せます）。").Style(muted, s.MaxLines(3))
+		ui.Checkbox(f.gridOn, T("セルのグリッドを表示"))
+		ui.Text(T("シートの大きさを変えると左上を基準に切り詰め・広げます（取り消せます）。")).Style(muted, s.MaxLines(3))
 		ui.Row().Style(s.Gap(8), s.Justify(s.End), s.MarginTop(8)).Children(func() {
-			ui.Button("この大きさで新規").OnClick(a.newFromSettings)
+			ui.Button(T("この大きさで新規")).OnClick(a.newFromSettings)
 			ui.Spacer()
-			ui.Button("キャンセル").OnClick(func() { a.settingsOpen.Set(false) })
-			ui.PrimaryButton("適用").OnClick(a.applySettings)
+			ui.Button(T("キャンセル")).OnClick(func() { a.settingsOpen.Set(false) })
+			ui.PrimaryButton(T("適用")).OnClick(a.applySettings)
 		})
 	})
 }

@@ -519,7 +519,7 @@ func (v *mainView) rightUp(a *app) {
 		if b := ed.Copy(core.RectCorner(v.start, v.current)); b != nil {
 			a.setClipboard(b)
 			ed.StampActive = true
-			a.say("スタンプ: クリックで押す（⌥ で透明部分を抜く）。Esc か右クリックで抜ける")
+			a.say(T("スタンプ: クリックで押す（⌥ で透明部分を抜く）。Esc か右クリックで抜ける"))
 		}
 	default:
 		return

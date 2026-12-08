@@ -48,7 +48,10 @@ func resolveLanguage(pref string, system []string) string {
 
 // systemLanguages はシステムの言語（アプリのないテストでは空）
 func systemLanguages() []string {
-	defer func() { _ = recover() }()
+	// アプリが動いていないと（テスト）メインスレッドを待って止まるので聞かない
+	if !mygo.App.IsReady() {
+		return nil
+	}
 	return mygo.App.PreferredLanguages()
 }
 

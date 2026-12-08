@@ -194,7 +194,7 @@ func (a *app) updateTitle() {
 
 func (a *app) documentName() string {
 	if a.ed.FilePath == "" {
-		return "無題.png"
+		return T("無題") + ".png"
 	}
 	return filepath.Base(a.ed.FilePath)
 }
@@ -336,7 +336,7 @@ func (a *app) paste() {
 func (a *app) enterStamp() {
 	if a.ed.Clipboard() != nil {
 		a.ed.StampActive = true
-		a.say("スタンプ: クリックで押す（⌥ で透明部分を抜く）。Esc か右クリックで抜ける")
+		a.say(T("スタンプ: クリックで押す（⌥ で透明部分を抜く）。Esc か右クリックで抜ける"))
 	}
 	a.changed()
 }
@@ -415,7 +415,7 @@ func (a *app) newDocument(w, h, cw, ch int) {
 func (a *app) openPath(path string) {
 	img, meta, err := core.LoadSheet(path)
 	if err != nil {
-		a.alert("開けませんでした", fmt.Sprintf("%s\n%v", filepath.Base(path), err))
+		a.alert(T("開けませんでした"), fmt.Sprintf("%s\n%v", filepath.Base(path), err))
 		return
 	}
 	m := core.DefaultMeta()
@@ -469,8 +469,8 @@ func (a *app) open() {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent:  a.win,
-			Title:   "開く",
-			Filters: []mygo.FileFilter{{Name: "画像", Extensions: []string{"png", "gif", "jpg", "jpeg"}}},
+			Title:   T("開く"),
+			Filters: []mygo.FileFilter{{Name: T("画像"), Extensions: []string{"png", "gif", "jpg", "jpeg"}}},
 		})
 		if err != nil || len(paths) == 0 {
 			return
@@ -497,7 +497,7 @@ func (a *app) saveAs() {
 	go func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Parent:      a.win,
-			Title:       "別名で保存",
+			Title:       T("別名で保存"),
 			DefaultPath: filepath.Join(dir, name),
 			Filters:     []mygo.FileFilter{{Name: "PNG", Extensions: []string{"png"}}},
 		})
@@ -515,7 +515,7 @@ func (a *app) saveTo(path string) {
 	// 保存するときは浮かせた中身を確定する
 	a.ed.CommitSelection()
 	if err := core.SaveSheet(a.ed.Image(), a.ed.Meta(), path); err != nil {
-		a.alert("保存できませんでした", err.Error())
+		a.alert(T("保存できませんでした"), err.Error())
 		return
 	}
 	a.ed.MarkSaved(path)
