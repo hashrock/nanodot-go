@@ -124,7 +124,8 @@ func drawChecker(p *ui.Painter, a *app, vis ui.Rect, ox, oy, size float32) {
 }
 
 // drawSheet はシートの見えている部分を描く（box は要素の箱、sheet はシート全体の画面上の矩形、z は倍率）
-func drawSheet(p *ui.Painter, a *app, box, sheet ui.Rect, z float32) {
+// under はチェッカーの上、シートの下に描くもの（オニオンスキン。なければ nil）
+func drawSheet(p *ui.Painter, a *app, box, sheet ui.Rect, z float32, under func()) {
 	vis, ok := intersect(sheet, box)
 	if !ok {
 		return
@@ -134,6 +135,9 @@ func drawSheet(p *ui.Painter, a *app, box, sheet ui.Rect, z float32) {
 		checker = z
 	}
 	drawChecker(p, a, vis, sheet.X, sheet.Y, checker)
+	if under != nil {
+		under()
+	}
 	// 見えているドットだけ切り出して描く
 	img := a.ed.Image()
 	x0 := max(0, int(math.Floor(float64((vis.X-sheet.X)/z))))
@@ -176,7 +180,7 @@ func drawOutline(p *ui.Painter, r ui.Rect, dashed bool) {
 
 func (a *app) mainCanvas() {
 	v := &a.main
-	ui.Box().Ref(&a.mainEl).Focusable().Label("メイン").
+	ui.Box().Ref(&a.mainEl).Focusable().Label(T("メイン")).
 		Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(80), s.MinHeight(80), s.Background(canvasBackground), s.Cursor(s.CursorCrosshair)).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			v.w, v.h = r.W, r.H
@@ -202,8 +206,10 @@ func (a *app) drawMain(p *ui.Painter, r ui.Rect) {
 	z := v.zoom(a)
 	img := ed.Image()
 	sheet := offset(v.screenRect(a, img.Bounds()), r.X, r.Y)
+	a.mainOrigin = ui.Point{X: r.X, Y: r.Y}
 	p.Clip(r, 0, func() {
-		drawSheet(p, a, r, sheet, z)
+		drawSheet(p, a, r, sheet, z, func() { a.drawOnion(p) })
+		a.drawFlash(p, r, sheet, z)
 
 		// 図形のプレビュー
 		if v.interaction == miShape {
