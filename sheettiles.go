@@ -23,6 +23,9 @@ type sheetTile struct {
 }
 
 type sheetTiles struct {
+	// checker なら、透明の部分にドットごとの市松模様を敷いた不透明のタイルにする（メインの表示用。
+	// 市松模様を別に描かずに済み、iPad で 1 フレームの描画が軽くなる）
+	checker          bool
 	w, h, cols, rows int
 	tiles            []*sheetTile
 	// converted は直近の update で変換したタイルの数（テスト・ベンチ用）
@@ -53,7 +56,7 @@ func (t *sheetTiles) update(img *core.Buffer, dirty core.Rect) {
 			if part != tl.r {
 				copy(next.Pix, tl.imgs[tl.cur].Pix)
 			}
-			premultiplyInto(next, img, part, tl.r.Origin())
+			t.convert(next, img, part, tl.r.Origin())
 			tl.cur ^= 1
 			tl.bmp.Update(next)
 			t.converted++
@@ -69,9 +72,46 @@ func (t *sheetTiles) rebuild(img *core.Buffer) {
 		for tx := range t.cols {
 			r := core.Rect{X: tx * tileSize, Y: ty * tileSize, W: min(tileSize, img.W-tx*tileSize), H: min(tileSize, img.H-ty*tileSize)}
 			dst := image.NewRGBA(image.Rect(0, 0, r.W, r.H))
-			premultiplyInto(dst, img, r, r.Origin())
+			t.convert(dst, img, r, r.Origin())
 			t.tiles = append(t.tiles, &sheetTile{r: r, bmp: ui.NewBitmap(dst).Pixelated(), imgs: [2]*image.RGBA{dst}})
 			t.converted++
+		}
+	}
+}
+
+func (t *sheetTiles) convert(dst *image.RGBA, b *core.Buffer, r core.Rect, origin core.Point) {
+	if t.checker {
+		checkerInto(dst, b, r, origin)
+	} else {
+		premultiplyInto(dst, b, r, origin)
+	}
+}
+
+// checkerLight・checkerDark は市松模様の 2 色（makeChecker と同じ）
+const checkerLight, checkerDark = 0xff, 0xd6
+
+// checkerInto はシートの r の画素を、ドットごとの市松模様の上に重ねた不透明の RGBA にして dst へ書く。
+// 模様はシートの (x+y) が偶数のドットを明るい色にする（倍率がドットの大きさと同じときの drawChecker と同じ並び）
+func checkerInto(dst *image.RGBA, b *core.Buffer, r core.Rect, origin core.Point) {
+	for y := r.Y; y < r.MaxY(); y++ {
+		src := b.Pix[y*b.W+r.X : y*b.W+r.MaxX()]
+		o := (y-origin.Y)*dst.Stride + (r.X-origin.X)*4
+		row := dst.Pix[o : o+len(src)*4]
+		for i, c := range src {
+			k := i * 4
+			if c.A == 255 {
+				row[k], row[k+1], row[k+2], row[k+3] = c.R, c.G, c.B, 255
+				continue
+			}
+			bg := uint32(checkerLight)
+			if (r.X+i+y)%2 == 1 {
+				bg = checkerDark
+			}
+			a := uint32(c.A)
+			row[k] = uint8((uint32(c.R)*a + bg*(255-a) + 127) / 255)
+			row[k+1] = uint8((uint32(c.G)*a + bg*(255-a) + 127) / 255)
+			row[k+2] = uint8((uint32(c.B)*a + bg*(255-a) + 127) / 255)
+			row[k+3] = 255
 		}
 	}
 }
@@ -107,7 +147,14 @@ func toPremultiplied(b *core.Buffer) *image.RGBA {
 // drawSheetRegion はシートの src（ドット）を画面の dst に引き伸ばして描く。タイルにまたがってもよい。
 // タイルの境目は装置のピクセルに丸めた同じ値を両側で使い、隙間も重なりも出ないようにする
 func (a *app) drawSheetRegion(p *ui.Painter, src core.Rect, dst ui.Rect, opts ...ui.ImageOptions) {
-	t := &a.tiles
+	a.tiles.draw(p, src, dst, opts...)
+}
+
+// draw はタイルの src（ドット）を画面の dst に引き伸ばして描く
+func (t *sheetTiles) draw(p *ui.Painter, src core.Rect, dst ui.Rect, opts ...ui.ImageOptions) {
+	if t.tiles == nil {
+		return
+	}
 	src = src.Intersect(core.Rect{W: t.w, H: t.h})
 	if src.IsEmpty() || dst.W <= 0 || dst.H <= 0 {
 		return

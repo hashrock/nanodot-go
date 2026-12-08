@@ -31,7 +31,11 @@ type app struct {
 	win *mygo.Window
 
 	// シートの画像（GPU に送る、乗算済みの RGBA のタイル）。変わった範囲のタイルだけ作り直す
-	tiles      sheetTiles
+	tiles sheetTiles
+	// mainTiles は市松模様を焼き込んだ不透明のタイル（メインの表示用）
+	mainTiles sheetTiles
+	// gridCache はメインのグリッド線を焼いた画像
+	gridCache  gridCache
 	bmpVersion int
 	checker    *ui.Bitmap
 	// クリップボードの画像（スタンプの影）
@@ -102,6 +106,7 @@ type app struct {
 func newApp() *app {
 	a := &app{
 		ed:              core.NewEditor(256, 256),
+		mainTiles:       sheetTiles{checker: true},
 		rev:             ui.NewSignal(0),
 		hover:           ui.NewSignal(hoverInfo{}),
 		colorMode:       ui.NewSignal(0),
@@ -163,9 +168,23 @@ func (a *app) changed() {
 	a.updateTitle()
 }
 
+// strokeChanged は描いている途中（ペン・スタンプでなぞっている間）に呼ぶ。画素だけが変わるので、
+// シートの画像を作り直してメインとストックだけを描き直す。changed と違って rev を進めないので、
+// ツールバーやパネルなど rev を読む要素は描き直さない（iPad で 1 フレームを軽くする）。
+// 描き終わったら changed を呼んで、取り消しのボタンやタイトルなどを追わせる
+func (a *app) strokeChanged() {
+	if a.ed.PixelVersion != a.bmpVersion {
+		a.updateBitmap()
+	}
+	a.mainEl.Repaint()
+	a.stockEl.Repaint()
+}
+
 func (a *app) updateBitmap() {
 	a.bmpVersion = a.ed.PixelVersion
-	a.tiles.update(a.ed.Image(), a.ed.TakeDirty())
+	dirty := a.ed.TakeDirty()
+	a.tiles.update(a.ed.Image(), dirty)
+	a.mainTiles.update(a.ed.Image(), dirty)
 }
 
 // makeChecker は透明の下に敷く市松模様（1 ピクセルが 1 マス。拡大して使う）

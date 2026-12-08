@@ -124,8 +124,10 @@ func drawChecker(p *ui.Painter, a *app, vis ui.Rect, ox, oy, size float32) {
 }
 
 // drawSheet はシートの見えている部分を描く（box は要素の箱、sheet はシート全体の画面上の矩形、z は倍率）
-// under はチェッカーの上、シートの下に描くもの（オニオンスキン。なければ nil）
-func drawSheet(p *ui.Painter, a *app, box, sheet ui.Rect, z float32, under func()) {
+// under はチェッカーの上、シートの下に描くもの（オニオンスキン。なければ nil）。
+// baked は市松模様を焼き込んだタイル（なければ nil）。市松模様の 1 マスが 1 ドットになる倍率（8 以上）で、
+// 下に描くものがなければ、市松模様を別に描かずにこれを描く（iPad で 1 フレームの描画を軽くする）
+func drawSheet(p *ui.Painter, a *app, box, sheet ui.Rect, z float32, under func(), baked *sheetTiles) {
 	vis, ok := intersect(sheet, box)
 	if !ok {
 		return
@@ -134,7 +136,10 @@ func drawSheet(p *ui.Painter, a *app, box, sheet ui.Rect, z float32, under func(
 	if z >= 8 {
 		checker = z
 	}
-	drawChecker(p, a, vis, sheet.X, sheet.Y, checker)
+	useBaked := baked != nil && baked.tiles != nil && z >= 8 && under == nil
+	if !useBaked {
+		drawChecker(p, a, vis, sheet.X, sheet.Y, checker)
+	}
 	if under != nil {
 		under()
 	}
@@ -149,6 +154,10 @@ func drawSheet(p *ui.Painter, a *app, box, sheet ui.Rect, z float32, under func(
 	}
 	src := core.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 	dst := ui.Rect{X: sheet.X + float32(x0)*z, Y: sheet.Y + float32(y0)*z, W: float32(x1-x0) * z, H: float32(y1-y0) * z}
+	if useBaked {
+		baked.draw(p, src, dst)
+		return
+	}
 	a.drawSheetRegion(p, src, dst)
 }
 
@@ -208,7 +217,11 @@ func (a *app) drawMain(p *ui.Painter, r ui.Rect) {
 	sheet := offset(v.screenRect(a, img.Bounds()), r.X, r.Y)
 	a.mainOrigin = ui.Point{X: r.X, Y: r.Y}
 	p.Clip(r, 0, func() {
-		drawSheet(p, a, r, sheet, z, func() { a.drawOnion(p) })
+		var under func()
+		if _, _, ok := a.onionFrames(); ok {
+			under = func() { a.drawOnion(p) }
+		}
+		drawSheet(p, a, r, sheet, z, under, &a.mainTiles)
 		a.drawFlash(p, r, sheet, z)
 
 		// 図形のプレビュー
@@ -227,11 +240,14 @@ func (a *app) drawMain(p *ui.Painter, r ui.Rect) {
 
 		// グリッド
 		if vis, ok := intersect(sheet, r); ok {
-			if z >= 8 {
-				drawGrid(p, vis, sheet.X, sheet.Y, z, z, dotGridColor)
-			}
-			if m.ShowCellGrid {
-				drawGrid(p, vis, sheet.X, sheet.Y, float32(m.CellWidth)*z, float32(m.CellHeight)*z, cellGridColor)
+			// 焼いた画像で描けなければ、線を 1 本ずつ描く
+			if !a.drawGridBaked(p, vis, sheet.X, sheet.Y, z, m.CellWidth, m.CellHeight, z >= 8, m.ShowCellGrid) {
+				if z >= 8 {
+					drawGrid(p, vis, sheet.X, sheet.Y, z, z, dotGridColor)
+				}
+				if m.ShowCellGrid {
+					drawGrid(p, vis, sheet.X, sheet.Y, float32(m.CellWidth)*z, float32(m.CellHeight)*z, cellGridColor)
+				}
 			}
 		}
 
@@ -411,12 +427,16 @@ func (v *mainView) leftDragged(a *app, ev ui.PointerEvent) {
 		}
 		ed.PlotSized(core.Line(v.last, d), v.strokeColor, ed.PenSize, nil)
 		v.last = d
+		a.strokeChanged()
+		return
 	case miStamp:
 		if d == v.last {
 			return
 		}
 		ed.StampAlong(core.Line(v.last, d)[1:], v.overwrite, true)
 		v.last = d
+		a.strokeChanged()
+		return
 	case miShape:
 		b := d
 		if ev.Mods&ui.Shift != 0 {

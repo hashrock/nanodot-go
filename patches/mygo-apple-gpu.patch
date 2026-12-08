@@ -1,0 +1,45 @@
+From 9cf53a1271b22fc37dd793987b03def122119a14 Mon Sep 17 00:00:00 2001
+From: hashrock <hashrock@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 23:05:23 +0900
+Subject: [PATCH] metal: specialize pipelines on Apple GPUs too
+
+canSpecialize asked only for MTLGPUFamilyMac2, which iPhones and iPads
+do not report, so every batch on iOS drew with the general pipeline. On
+an iPad Pro (A12X) a drawing app's frames took 25 ms to present and ran
+at 30 fps; with the A11 and later (MTLGPUFamilyApple4) specializing they
+run at 60.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01JHCxu4p5yHPGw4Gc8cNg2d
+---
+ internal/gpu/metal/metal.go | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/internal/gpu/metal/metal.go b/internal/gpu/metal/metal.go
+index 89fd1c82..2a863b33 100644
+--- a/internal/gpu/metal/metal.go
++++ b/internal/gpu/metal/metal.go
+@@ -87,6 +87,8 @@ const (
+ 
+ 	// gpuFamilyMac2 is MTLGPUFamilyMac2.
+ 	gpuFamilyMac2 = 2002
++	// gpuFamilyApple4 is MTLGPUFamilyApple4: the A11 and later, as iPhones and iPads have.
++	gpuFamilyApple4 = 1004
+ 
+ 	usageShaderRead   = 1
+ 	usageRenderTarget = 4
+@@ -633,7 +635,10 @@ func (r *Renderer) init() (err error) {
+ 	// Haswell GPU on macOS 14 (through OpenCore Legacy Patcher) hung in
+ 	// a frame drawn while two of them compiled (#1566). GPUs older than
+ 	// the Mac2 family keep to the general pipeline, from the first frame.
+-	r.canSpecialize = respondsTo(r.device, "supportsFamily:") && byte(send(r.device, "supportsFamily:", gpuFamilyMac2)) != 0
++	// Apple GPUs (iOS, iPadOS) are not of the Mac2 family but of the Apple
++	// families: the A11 and later specialize too.
++	r.canSpecialize = respondsTo(r.device, "supportsFamily:") &&
++		(byte(send(r.device, "supportsFamily:", gpuFamilyMac2)) != 0 || byte(send(r.device, "supportsFamily:", gpuFamilyApple4)) != 0)
+ 	return nil
+ }
+ 
+-- 
+2.54.0 (Apple Git-157)
+

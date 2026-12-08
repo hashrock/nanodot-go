@@ -215,7 +215,7 @@ func (a *app) drawStock(p *ui.Painter, r ui.Rect) {
 	img := ed.Image()
 	sheet := offset(v.screenRect(img.Bounds()), r.X, r.Y)
 	p.Clip(r, 0, func() {
-		drawSheet(p, a, r, sheet, v.zoom, nil)
+		drawSheet(p, a, r, sheet, v.zoom, nil, nil)
 		if m.ShowCellGrid {
 			if vis, ok := intersect(sheet, r); ok {
 				drawGrid(p, vis, sheet.X, sheet.Y, float32(m.CellWidth)*v.zoom, float32(m.CellHeight)*v.zoom, s.RGBA(51, 140, 255, 0.35))

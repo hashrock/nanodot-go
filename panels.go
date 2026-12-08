@@ -46,7 +46,8 @@ func (a *app) opButton(icon *ui.SVG, name, tip string, op core.RegionOp, enabled
 }
 
 func (a *app) toolbar() {
-	ui.Row().Style(toolbarStyle).KeepFocus().Label(T("ツールバー")).Children(func() {
+	// Cache: 描いている間は変わらないので、GPU の画像 1 枚として描く（毎フレーム中身を描き直さない）
+	ui.Row().Style(toolbarStyle).KeepFocus().Label(T("ツールバー")).Cache().Children(func() {
 		a.toolButton(core.ToolPen, icPen, "ペン")
 		a.toolButton(core.ToolEraser, icEraser, "消しゴム")
 		a.toolButton(core.ToolFill, icFill, "塗りつぶし")
@@ -186,7 +187,7 @@ func (a *app) gradSlider(name string, get func() float64, set func(float64), gra
 func u8(v float64) uint8 { return uint8(math.Round(math.Max(0, math.Min(255, v*255)))) }
 
 func (a *app) colorPicker() {
-	ui.Column().Style(s.Gap(6), s.Padding(8), s.Width(230), s.NoShrink(true)).Children(func() {
+	ui.Column().Style(s.Gap(6), s.Padding(8), s.Width(230), s.NoShrink(true)).Cache().Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			// プレビュー（透明は市松模様が透ける）
 			var prev ui.Element

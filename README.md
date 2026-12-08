@@ -129,12 +129,16 @@ iPad で Apple Pencil を使えるよう、MyGo v1.0.0-beta.2 にパッチを当
 - iOS で、文字を編集していないときは Apple Pencil を iPadOS の手書き入力（スクリブル）に渡さない（`UIScribbleInteraction`）。
 - ペンを `PointerPen` として、筆圧（0〜1）つきで届ける。
 
+iPad で描画を 60 fps にするため、もう 1 つパッチを当てている（MyGo にはまだ報告していない）。
+- Metal の専用パイプライン（四角形・画像・文字など種類ごとの描き方）を、Mac2 ファミリーの GPU だけでなく、A11 以降の Apple GPU（`MTLGPUFamilyApple4`）でも使う。当てないと iPad ではすべてが汎用のパイプラインで描かれ、iPad Pro（A12X）で 30 fps に落ちる。
+
 `go.mod` の `replace github.com/egoist/mygo => ../mygo` で、隣のフォルダーに置いたパッチ済みの MyGo を使う。用意するには:
 
 ```sh
 git clone --branch v1.0.0-beta.2 https://github.com/egoist/mygo.git ../mygo
 git -C ../mygo switch -c nanodot-patch
 git -C ../mygo am "$PWD/patches/mygo-pencil.patch"
+git -C ../mygo am "$PWD/patches/mygo-apple-gpu.patch"
 ```
 
 MyGo の次の版で直っていたら、`replace` と `patches/` を消して版を上げる。
