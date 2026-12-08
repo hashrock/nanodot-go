@@ -89,8 +89,9 @@ func TestTileSeams(t *testing.T) {
 		img := tt.Image()
 		sheet := a.stock.screenRect(a.ed.Image().Bounds())
 		x0, y0 := int(stock.X+sheet.X)+2, int(stock.Y+sheet.Y)+2
-		x1 := min(int(stock.X+sheet.X+sheet.W)-2, int(stock.X+stock.W)-1)
-		y1 := min(int(stock.Y+sheet.Y+sheet.H)-2, int(stock.Y+stock.H)-1)
+		// スクロールバーの所は除く
+		x1 := min(int(stock.X+sheet.X+sheet.W)-2, int(stock.X+stock.W)-barWidth-1)
+		y1 := min(int(stock.Y+sheet.Y+sheet.H)-2, int(stock.Y+stock.H)-barWidth-1)
 		// マーク範囲の右下のつまみ（白い枠）は除く
 		h := a.stock.resizeHandle(a)
 		hx0, hy0 := int(stock.X+h.X)-3, int(stock.Y+h.Y)-3

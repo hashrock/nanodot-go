@@ -39,6 +39,10 @@ type stockView struct {
 	panOrigin   ui.Point
 	hover       *core.Point
 	magnify     float32
+	// barDrag はつまみを動かしているスクロールバー（縦 1、横 2）。barGrab はつまみの中の掴んだ位置
+	barDrag  int
+	barGrab  float32
+	barHover int
 }
 
 const stockMargin = 8
@@ -150,7 +154,7 @@ var markColor = s.RGB(255, 38, 51)
 
 func (a *app) stockCanvas() {
 	v := &a.stock
-	ui.Box().Ref(&a.stockEl).Focusable().Label("ストック").
+	ui.Box().Ref(&a.stockEl).Focusable().Label(T("ストック")).
 		Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(60), s.Background(canvasBackground), s.Cursor(func() s.CursorShape {
 			a.rev.Get()
 			if v.interaction == siPan {
@@ -171,9 +175,16 @@ func (a *app) stockCanvas() {
 			a.drawStock(p, r)
 		}).
 		OnPointer(func(ev ui.PointerEvent) { v.pointer(a, ev) }).
-		OnPointerMove(func(x, y float32) { v.setHover(a, x, y) }).
+		OnPointerMove(func(x, y float32) {
+			if b := v.onBar(a, x, y); b != v.barHover {
+				v.barHover = b
+				a.stockEl.Repaint()
+			}
+			v.setHover(a, x, y)
+		}).
 		OnHover(func(in bool) {
 			if !in && v.interaction == siNone {
+				v.barHover = 0
 				v.hover = nil
 				a.hover.Set(hoverInfo{})
 				a.stockEl.Repaint()
@@ -204,13 +215,15 @@ func (a *app) drawStock(p *ui.Painter, r ui.Rect) {
 	img := ed.Image()
 	sheet := offset(v.screenRect(img.Bounds()), r.X, r.Y)
 	p.Clip(r, 0, func() {
-		drawSheet(p, a, r, sheet, v.zoom)
+		drawSheet(p, a, r, sheet, v.zoom, nil)
 		if m.ShowCellGrid {
 			if vis, ok := intersect(sheet, r); ok {
 				drawGrid(p, vis, sheet.X, sheet.Y, float32(m.CellWidth)*v.zoom, float32(m.CellHeight)*v.zoom, s.RGBA(51, 140, 255, 0.35))
 			}
 		}
 
+		a.drawAnnotations(p, r)
+		a.drawFlash(p, r, sheet, v.zoom)
 		a.drawAnimFrame(p, r)
 
 		// マーク位置
@@ -235,6 +248,7 @@ func (a *app) drawStock(p *ui.Painter, r ui.Rect) {
 			q := m.Snapped(*v.hover)
 			p.StrokeDashed(offset(v.screenRect(core.Rect{X: q.X, Y: q.Y, W: cb.W, H: cb.H}), r.X, r.Y), s.RGBA(255, 255, 255, 0.5), 0, 1)
 		}
+		a.drawStockBars(p, r)
 	})
 }
 
@@ -253,6 +267,11 @@ func (v *stockView) pointer(a *app, ev ui.PointerEvent) {
 	switch ev.Kind {
 	case ui.PointerPress:
 		a.stockEl.Focus(ui.FocusOptions{PreventScroll: true})
+		if b := v.onBar(a, ev.X, ev.Y); b != 0 && ev.Button == 0 {
+			v.startBarDrag(a, b, ev.X, ev.Y)
+			a.changed()
+			return
+		}
 		if ev.Button == 1 {
 			v.start = ed.Meta().Snapped(v.dot(ev.X, ev.Y))
 			v.current = v.start
@@ -296,6 +315,11 @@ func (v *stockView) pointer(a *app, ev ui.PointerEvent) {
 		}
 		a.changed()
 	case ui.PointerMove:
+		if v.barDrag != 0 {
+			v.moveBarDrag(a, ev.X, ev.Y)
+			a.stockEl.Repaint()
+			return
+		}
 		if v.interaction == siPan {
 			v.ox = v.panOrigin.X + ev.X - v.panStart.X
 			v.oy = v.panOrigin.Y + ev.Y - v.panStart.Y
@@ -328,6 +352,11 @@ func (v *stockView) pointer(a *app, ev ui.PointerEvent) {
 			a.stockEl.Repaint()
 		}
 	case ui.PointerRelease:
+		if v.barDrag != 0 {
+			v.barDrag = 0
+			a.changed()
+			return
+		}
 		switch v.interaction {
 		case siSwap:
 			if v.target != nil {
@@ -348,6 +377,7 @@ func (v *stockView) pointer(a *app, ev ui.PointerEvent) {
 		v.target = nil
 		a.changed()
 	case ui.PointerCancel:
+		v.barDrag = 0
 		v.interaction = siNone
 		v.target = nil
 		a.changed()
