@@ -4,9 +4,12 @@ package main
 import (
 	"log"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/egoist/mygo"
+	// MyGo の部品の文言の日本語訳
+	_ "github.com/egoist/mygo/locales/ja"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hashrock/nanodot-go/core"
@@ -22,25 +25,43 @@ func (a *app) view() {
 	a.settings = settingsForm{
 		cellW: ui.NewSignal(0.0), cellH: ui.NewSignal(0.0), lupeW: ui.NewSignal(0.0), lupeH: ui.NewSignal(0.0),
 		sheetW: ui.NewSignal(0.0), sheetH: ui.NewSignal(0.0), threshold: ui.NewSignal(1.0),
-		gridOn: ui.NewSignal(true), snap: ui.NewSignal(""),
+		gridOn: ui.NewSignal(true), snap: ui.NewSignal(""), lang: ui.NewSignal(""),
 	}
+	a.shortcuts()
+	// 表示言語を変えたら中身を作り直す（文言は作るときに決まるため）
+	ui.DynamicOn(a.language.Get, func(string) { a.content() })
+}
+
+// content はウィンドウの中身（表示言語を変えるたびに作り直す）
+func (a *app) content() {
 	// 表示に関わる状態が変わったら、描いている要素を描き直す
 	ui.Effect(func() {
 		a.rev.Get()
 		a.rightTab.Get()
+		a.showAnnotations.Get()
+		a.onionSkin.Get()
 		a.mainEl.Repaint()
 		a.stockEl.Repaint()
+		a.mapEl.Repaint()
 	})
-	a.shortcuts()
+	// 分割の位置は次回も同じにする
+	ui.Watch(func() [2]float32 { return [2]float32{a.rightWidth.Get(), a.stockHeight.Get()} }, func(v, prev [2]float32) {
+		if v != prev {
+			a.savePrefsSoon()
+		}
+	})
 	ui.Column().Style(page).Children(func() {
 		a.toolbar()
-		ui.Split(a.rightWidth, a.mainCanvas, func() {
-			ui.SplitVertical(a.stockHeight, a.stockCanvas, func() {
+		ui.Split(a.rightWidth, func() {
+			// メインの場所は、シートの編集とマップの仮組みを切り替える
+			ui.Show(a.mapMode.Get, a.mapPane, a.mainCanvas)
+		}, func() {
+			ui.SplitVertical(a.stockHeight, a.stockPane, func() {
 				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(s.Palette.Background)).Children(func() {
 					a.colorPicker()
 					ui.Box().Style(s.Width(1), s.Background(s.Palette.Border))
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
-						ui.Segmented(a.rightTab, "パレット", "アニメ").Style(s.FontSize(11), s.Margin(8, 8, 0, 8))
+						ui.Segmented(a.rightTab, T("パレット"), T("アニメ")).Style(s.FontSize(11), s.Margin(8, 8, 0, 8))
 						ui.Show(func() bool { return a.rightTab.Get() == 0 }, a.palettePanel, a.animPanel)
 					})
 				})
@@ -49,6 +70,7 @@ func (a *app) view() {
 		a.statusBar()
 	})
 	a.settingsDialog()
+	a.annotationDialog()
 }
 
 // shortcuts はキー操作（SPEC の「ツール」「マーク位置とルーペ」「選択範囲」）
@@ -95,6 +117,8 @@ func (a *app) shortcuts() {
 	ui.Shortcut(ui.Cmd, ui.KeyO, a.open)
 	ui.Shortcut(ui.Cmd, ui.KeyN, a.openSettings)
 	ui.Shortcut(ui.Cmd, ui.KeyComma, a.openSettings)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyM, a.toggleMapMode)
+	ui.Shortcut(ui.Cmd, ui.KeyE, a.exportEngineAgain)
 }
 
 // menu はアプリのメニュー。項目はウィンドウの中の操作を呼ぶだけ（キーは ui.Shortcut が受ける）
@@ -108,43 +132,102 @@ func (a *app) menu() *mygo.Menu {
 	}
 	snapItems := []*mygo.MenuItem{}
 	for _, sn := range core.SnapChoices {
-		snapItems = append(snapItems, &mygo.MenuItem{Label: sn.Label(), Click: do(func() { a.setSnap(sn) })})
+		snapItems = append(snapItems, &mygo.MenuItem{Label: snapLabel(sn), Click: do(func() { a.setSnap(sn) })})
 	}
+	// 最近使った項目（見つからない書類には印を付ける）
+	recent := []*mygo.MenuItem{}
+	for _, p := range a.prefs.Recent {
+		label := filepath.Base(p) + " — " + filepath.Dir(p)
+		if !fileExists(p) {
+			label += " " + T("（見つかりません）")
+		}
+		recent = append(recent, &mygo.MenuItem{Label: label, Click: do(func() { a.openRecent(p) })})
+	}
+	if len(recent) > 0 {
+		recent = append(recent, mygo.Separator())
+	}
+	recent = append(recent, &mygo.MenuItem{Label: T("メニューを消去"), Disabled: len(a.prefs.Recent) == 0, Click: do(a.clearRecent)})
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu},
-		{Label: "ファイル", Submenu: []*mygo.MenuItem{
-			{Label: "新規…  ⌘N", Click: do(a.openSettings)},
-			{Label: "開く…  ⌘O", Click: do(a.open)},
+		{Label: T("ファイル"), Submenu: []*mygo.MenuItem{
+			{Label: T("新規…") + "  ⌘N", Click: do(a.openSettings)},
+			{Label: T("開く…") + "  ⌘O", Click: do(a.open)},
+			{Label: T("最近使った項目を開く"), Submenu: recent},
 			mygo.Separator(),
-			{Label: "保存  ⌘S", Click: do(a.save)},
-			{Label: "別名で保存…  ⇧⌘S", Click: do(a.saveAs)},
+			{Label: T("保存") + "  ⌘S", Click: do(a.save)},
+			{Label: T("別名で保存…") + "  ⇧⌘S", Click: do(a.saveAs)},
+			mygo.Separator(),
+			{Label: T("ゲームエンジン用データを書き出す…"), Click: do(a.exportEngine)},
+			{Label: T("前回の書き出し先にもう一度書き出す") + "  ⌘E", Click: do(a.exportEngineAgain)},
 		}},
-		{Label: "編集", Submenu: []*mygo.MenuItem{
-			{Label: "取り消す  ⌘Z", Click: do(a.undo)},
-			{Label: "やり直す  ⇧⌘Z", Click: do(a.redo)},
+		{Label: T("編集"), Submenu: []*mygo.MenuItem{
+			{Label: T("取り消す") + "  ⌘Z", Click: do(a.undo)},
+			{Label: T("やり直す") + "  ⇧⌘Z", Click: do(a.redo)},
 			mygo.Separator(),
-			{Label: "切り取り  ⌘X", Click: do(a.cutSelection)},
-			{Label: "コピー  ⌘C", Click: do(a.copySelection)},
-			{Label: "貼り付け（スタンプ）  ⌘V", Click: do(a.paste)},
-			{Label: "消去  ⌫", Click: do(func() { a.apply(core.RegionOp{Kind: core.OpClear}) })},
+			{Label: T("切り取り") + "  ⌘X", Click: do(a.cutSelection)},
+			{Label: T("コピー") + "  ⌘C", Click: do(a.copySelection)},
+			{Label: T("貼り付け（スタンプ）") + "  ⌘V", Click: do(a.paste)},
+			{Label: T("消去") + "  ⌫", Click: do(func() { a.apply(core.RegionOp{Kind: core.OpClear}) })},
 		}},
-		{Label: "マーク", Submenu: []*mygo.MenuItem{
-			{Label: "スナップ", Submenu: snapItems},
-			{Label: "ルーペをセルの大きさに", Click: do(a.lupeToCell)},
-			{Label: "セルのグリッドを表示", Click: do(a.toggleGrid)},
+		{Label: T("マーク"), Submenu: []*mygo.MenuItem{
+			{Label: T("スナップ"), Submenu: snapItems},
+			{Label: T("ルーペをセルの大きさに"), Click: do(a.lupeToCell)},
+			{Label: T("セルのグリッドを表示"), Click: do(a.toggleGrid)},
 			mygo.Separator(),
-			{Label: "設定…  ⌘,", Click: do(a.openSettings)},
+			{Label: T("設定…") + "  ⌘,", Click: do(a.openSettings)},
+		}},
+		{Label: T("表示"), Submenu: []*mygo.MenuItem{
+			{Label: T("マップの仮組み") + "  ⇧⌘M", Click: do(a.toggleMapMode)},
+			{Label: T("注釈を表示"), Click: do(func() { a.showAnnotations.Set(!a.showAnnotations.Peek()); a.savePrefs() })},
 		}},
 		{Role: mygo.RoleWindowMenu},
 	})
 }
 
-func main() {
-	a := newApp()
-	if len(os.Args) > 1 && fileExists(os.Args[1]) {
-		a.openPath(os.Args[1])
+// updateMenu はメニューを作り直す（最近使った項目・表示言語が変わったとき）
+func (a *app) updateMenu() {
+	if a.win == nil {
+		return
 	}
+	mygo.App.SetMenu(a.menu())
+}
+
+// setLanguage は表示言語を変える（"" はシステムに従う）。中身とメニューを作り直す
+func (a *app) setLanguage(v string) {
+	lang = resolveLanguage(v, systemLanguages())
+	if a.win != nil {
+		mygo.App.SetLocale(lang)
+	}
+	a.language.Set(v)
+	a.savePrefs()
+	a.updateMenu()
+	a.updateTitle()
+}
+
+// savePrefsSoon は少し待ってから設定を書く（分割をドラッグしている間に何度も書かない）
+func (a *app) savePrefsSoon() {
+	if a.prefsTimer != nil {
+		a.prefsTimer.Stop()
+	}
+	a.prefsTimer = time.AfterFunc(500*time.Millisecond, func() {
+		if a.win != nil {
+			a.win.Update(a.savePrefs)
+		}
+	})
+}
+
+func main() {
+	// 日本語と英語で書いてある（MyGo の部品の文言もこれに合わせる）
+	mygo.App.SetLanguages("ja", "en")
+	a := newApp()
+	a.prefsPath = prefsFile()
+	a.applyPrefs(loadPrefs(a.prefsPath))
 	mygo.App.WhenReady(func() {
+		lang = resolveLanguage(a.language.Peek(), systemLanguages())
+		mygo.App.SetLocale(lang)
+		if len(os.Args) > 1 && fileExists(os.Args[1]) {
+			a.openPath(os.Args[1])
+		}
 		mygo.App.SetMenu(a.menu())
 		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Nanodot",
@@ -157,6 +240,7 @@ func main() {
 			Content:  ui.View(a.view),
 		})
 		a.updateTitle()
+		a.watchSheet()
 		// 保存していない変更があれば、閉じる前に聞く
 		closing := false
 		a.win.OnClose(func(e *mygo.CloseEvent) {
@@ -164,27 +248,10 @@ func main() {
 				return
 			}
 			e.PreventDefault()
-			go func() {
-				res, err := mygo.Dialog.Message(mygo.MessageOptions{
-					Parent: a.win, Type: mygo.MessageWarning,
-					Message: "「" + a.documentName() + "」の変更を保存しますか？",
-					Detail:  "保存しないと変更は失われます。",
-					Buttons: []string{"保存", "保存しない", "キャンセル"}, DefaultButton: 0, CancelButton: 2, DestructiveButtons: []int{1},
-				})
-				if err != nil || res.Button == 2 {
-					return
-				}
-				a.win.Update(func() {
-					if res.Button == 0 {
-						a.save()
-						if a.ed.IsDirty() {
-							return // 別名で保存のダイアログを出した、または保存できなかった
-						}
-					}
-					closing = true
-					a.win.Close()
-				})
-			}()
+			a.confirmDiscard(func() {
+				closing = true
+				a.win.Close()
+			})
 		})
 		// NANODOT_CAPTURE=<ファイル> なら、開いて少ししてから画面を PNG に書いて終わる（見た目の確認用）
 		if out := os.Getenv("NANODOT_CAPTURE"); out != "" {

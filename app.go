@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
@@ -38,6 +39,8 @@ type app struct {
 	clipSrc *core.Buffer
 
 	mainEl ui.Element
+	// mainOrigin はメインの要素の左上（描くときの座標）
+	mainOrigin ui.Point
 	// mainSize はメインの大きさ（倍率の表示が追う）
 	mainSize ui.Reader[ui.Size]
 	stockEl  ui.Element
@@ -65,22 +68,52 @@ type app struct {
 	anim          animForm
 	dragThreshold int
 	status        *ui.Signal[string]
+
+	// アプリの設定（prefs.go）。prefsPath が空なら読み書きしない（テスト）
+	prefs     prefs
+	prefsPath string
+	// showAnnotations はストックとマップに注釈を出すか
+	showAnnotations *ui.Signal[bool]
+	// onionSkin はアニメのタブを開いているとき、メインに前後のコマを重ねるか
+	onionSkin *ui.Signal[bool]
+	// language は表示言語の設定（"" はシステムに従う）
+	language *ui.Signal[string]
+	// ann は注釈の編集ダイアログ
+	ann annForm
+	// flash は「使っている場所を点滅」の状態
+	flash flashState
+	// onion はオニオンスキンの画像のキャッシュ
+	onion onionCache
+
+	// マップの仮組み（メインの場所をマップに切り替える）
+	maps    *core.MapSession
+	mapMode *ui.Signal[bool]
+	mapEl   ui.Element
+	mapView mapView
+	mapForm mapForm
+	// sheetWatch はアプリの外で開いているシートが書き換えられたのを見張る
+	sheetWatch *sheetWatcher
+	prefsTimer *time.Timer
 }
 
 func newApp() *app {
 	a := &app{
-		ed:            core.NewEditor(256, 256),
-		rev:           ui.NewSignal(0),
-		hover:         ui.NewSignal(hoverInfo{}),
-		colorMode:     ui.NewSignal(0),
-		hexText:       ui.NewSignal(""),
-		palette:       ui.NewSignal(core.Palettes[0].Name),
-		selectedSlot:  -1,
-		rightWidth:    ui.NewSignal[float32](420),
-		stockHeight:   ui.NewSignal[float32](380),
-		settingsOpen:  ui.NewSignal(false),
-		status:        ui.NewSignal(""),
-		dragThreshold: 1,
+		ed:              core.NewEditor(256, 256),
+		rev:             ui.NewSignal(0),
+		hover:           ui.NewSignal(hoverInfo{}),
+		colorMode:       ui.NewSignal(0),
+		hexText:         ui.NewSignal(""),
+		palette:         ui.NewSignal(core.Palettes[0].Name),
+		selectedSlot:    -1,
+		rightWidth:      ui.NewSignal[float32](420),
+		stockHeight:     ui.NewSignal[float32](380),
+		settingsOpen:    ui.NewSignal(false),
+		status:          ui.NewSignal(""),
+		dragThreshold:   1,
+		showAnnotations: ui.NewSignal(true),
+		onionSkin:       ui.NewSignal(false),
+		language:        ui.NewSignal(""),
+		mapMode:         ui.NewSignal(false),
 	}
 	a.stock.zoom = 2
 	a.rightTab = ui.NewSignal(0)
@@ -88,6 +121,11 @@ func newApp() *app {
 	a.anim = animForm{sel: ui.NewSignal(""), originX: f0(), originY: f0(), frameW: f0(), frameH: f0(), cols: f0(), rows: f0(),
 		count: f0(), iv: f0(), name: ui.NewSignal(""), scale: ui.NewSignal("2")}
 	a.ed.NewDocument(256, 256, 32, 32)
+	a.maps = core.NewMapSession(a.ed)
+	a.maps.LayerName = func(n int) string { return T("レイヤー %d", n) }
+	a.mapView.zoom = 2
+	a.mapForm = mapForm{sel: ui.NewSignal(""), name: ui.NewSignal(""), w: ui.NewSignal(20.0), h: ui.NewSignal(15.0), tool: ui.NewSignal(0), layerName: ui.NewSignal("")}
+	a.ann = annForm{open: ui.NewSignal(false), title: ui.NewSignal(""), name: ui.NewSignal(""), passable: ui.NewSignal(true), z: ui.NewSignal(0.0)}
 	a.checker = makeChecker()
 	a.updateBitmap()
 	a.syncColor()
@@ -104,6 +142,14 @@ func (a *app) changed() {
 		a.clipBmp = nil
 		if cb != nil {
 			a.clipBmp = ui.NewBitmap(toPremultiplied(cb)).Pixelated()
+		}
+	}
+	// ストックでマーク位置を選び直したら、マップで拾ったブラシをやめてマーク範囲のセルに戻す
+	if m := a.ed.Meta(); true {
+		key := fmt.Sprint(m.Mark, m.LupeWidth, m.LupeHeight)
+		if key != a.mapForm.lastMarkID {
+			a.mapForm.lastMarkID = key
+			a.maps.BrushOverride = nil
 		}
 	}
 	if p := a.ed.Meta().Palette; p != a.palette.Peek() {
@@ -210,13 +256,24 @@ func (a *app) apply(op core.RegionOp) {
 	a.changed()
 }
 
+// undo は取り消し。マップを出しているときはマップの取り消し（シートとは別の履歴）
 func (a *app) undo() {
+	if a.mapMode.Peek() {
+		a.maps.Undo()
+		a.mapChanged()
+		return
+	}
 	a.main.reset(a)
 	a.ed.Undo()
 	a.changed()
 }
 
 func (a *app) redo() {
+	if a.mapMode.Peek() {
+		a.maps.Redo()
+		a.mapChanged()
+		return
+	}
 	a.main.reset(a)
 	a.ed.Redo()
 	a.changed()
@@ -347,6 +404,8 @@ func (a *app) toggleGrid() {
 func (a *app) newDocument(w, h, cw, ch int) {
 	a.main.reset(a)
 	a.ed.NewDocument(w, h, cw, ch)
+	a.maps.SheetReplaced()
+	a.stopWatch()
 	a.stock.fitted = false
 	a.syncColor()
 	a.changed()
@@ -368,10 +427,41 @@ func (a *app) openPath(path string) {
 	}
 	a.main.reset(a)
 	a.ed.Load(img, m, path)
+	a.maps.SheetReplaced()
 	a.stock.fitted = false
 	a.changed()
 	a.selectAnim(0)
-	a.say("開きました: " + path)
+	a.addRecent(path)
+	a.watchSheet()
+	a.say(T("開きました: %s", path))
+}
+
+// confirmDiscard は保存していない変更があれば保存するか聞いてから fn を呼ぶ（キャンセルなら呼ばない）
+func (a *app) confirmDiscard(fn func()) {
+	if !a.ed.IsDirty() || a.win == nil {
+		fn()
+		return
+	}
+	go func() {
+		res, err := mygo.Dialog.Message(mygo.MessageOptions{
+			Parent: a.win, Type: mygo.MessageWarning,
+			Message: T("「%s」の変更を保存しますか？", a.documentName()),
+			Detail:  T("保存しないと変更は失われます。"),
+			Buttons: []string{T("保存"), T("保存しない"), T("キャンセル")}, DefaultButton: 0, CancelButton: 2, DestructiveButtons: []int{1},
+		})
+		if err != nil || res.Button == 2 {
+			return
+		}
+		a.win.Update(func() {
+			if res.Button == 0 {
+				a.save()
+				if a.ed.IsDirty() {
+					return // 別名で保存のダイアログを出した、または保存できなかった
+				}
+			}
+			fn()
+		})
+	}()
 }
 
 func (a *app) open() {
@@ -385,7 +475,7 @@ func (a *app) open() {
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		c.Post(func() { a.openPath(paths[0]) })
+		c.Post(func() { a.confirmDiscard(func() { a.openPath(paths[0]) }) })
 	}()
 }
 
@@ -430,36 +520,50 @@ func (a *app) saveTo(path string) {
 	}
 	a.ed.MarkSaved(path)
 	a.changed()
-	a.say("保存しました: " + path)
+	a.addRecent(path)
+	a.watchSheet()
+	a.say(T("保存しました: %s", path))
 }
 
-// exportGIF は選んだアニメ（なければマーク範囲を横に並べたコマ）をアニメ GIF に書き出す
-func (a *app) exportAnim(anim core.AnimDef, scale int) {
+// exportAnim は選んだアニメをアニメ GIF か APNG（format は "gif" / "png"）に書き出す
+func (a *app) exportAnim(anim core.AnimDef, scale int, format string) {
 	c := a.c
 	frames := core.AnimFramesOf(anim, a.ed.Image(), scale)
 	base := strings.TrimSuffix(a.documentName(), filepath.Ext(a.documentName()))
+	title, filter := T("アニメ GIF を書き出す"), mygo.FileFilter{Name: "GIF", Extensions: []string{"gif"}}
+	if format == "png" {
+		title, filter = T("APNG を書き出す"), mygo.FileFilter{Name: "APNG", Extensions: []string{"png"}}
+	}
 	go func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Parent:      a.win,
-			Title:       "アニメ GIF を書き出す",
-			DefaultPath: base + "-" + anim.Name + ".gif",
-			Filters:     []mygo.FileFilter{{Name: "GIF", Extensions: []string{"gif"}}},
+			Title:       title,
+			DefaultPath: base + "-" + anim.Name + "." + format,
+			Filters:     []mygo.FileFilter{filter},
 		})
 		if err != nil || path == "" {
 			return
 		}
-		err = core.WriteGIF(frames, path)
+		if format == "png" {
+			err = core.WriteAPNG(frames, path)
+		} else {
+			err = core.WriteGIF(frames, path)
+		}
 		c.Post(func() {
 			if err != nil {
-				a.alert("書き出せませんでした", err.Error())
+				a.alert(T("書き出せませんでした"), err.Error())
 			} else {
-				a.say("書き出しました: " + path)
+				a.say(T("書き出しました: %s", path))
 			}
 		})
 	}()
 }
 
 func (a *app) alert(title, detail string) {
+	if a.win == nil {
+		a.say(title) // テストなど、アプリのないとき
+		return
+	}
 	go func() {
 		_, _ = mygo.Dialog.Message(mygo.MessageOptions{Parent: a.win, Type: mygo.MessageWarning, Message: title, Detail: detail})
 	}()
