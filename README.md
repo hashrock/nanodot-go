@@ -86,6 +86,11 @@ SVG の線は `currentColor` なので、`ui.Icon` で描くとボタンの文�
 
 使うアイコンを増やす・版を上げるときは、`scripts/fetch-lucide.sh` の `ICONS` / `VERSION` を変えて実行し、`icons.go` に変数を足す。
 
+アプリのアイコンは Swift 版と同じドット絵のロゴから作る。
+- `resources/icon.png`: iPad 版と同じ 1024×1024 の正方形（角丸なし）。iOS・Windows・Linux はこれを使う。
+- `assets/macos/AppIcon.icns`: Mac 用（角丸・余白・影つき）。`mygo.json` の `macos.icon` で、`icon.png` から作る `.icns` の代わりに使う。`resources/` に置くと、`mygo build` がアプリ自身の `AppIcon.icns` と名前がぶつかると言って止まるので、別の場所に置く。
+  ロゴを変えたら Swift 版のリポジトリで作り直す: `swift scripts/make-icon.swift Resources/Logo.png <nanodot-go>/assets/macos/AppIcon.icns`
+
 ## nanodot-cli
 
 アプリを起動せずに、PNG とサイドカーを直接読み書きする（Swift 版で書いたサイドカーの知らないキーや注釈・マップも保つ）。
