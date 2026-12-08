@@ -116,6 +116,59 @@ func (a *app) addMarkFrame() {
 	})
 }
 
+// previewFrame はプレビューとストックの枠に見せるコマ。止めているときは animStep 番目で、次の時間は 0
+func (a *app) previewFrame(an core.AnimDef, now time.Time) (core.AnimFrame, time.Duration, bool) {
+	if !a.animPaused.Peek() {
+		return frameAt(an, now)
+	}
+	frames := an.ResolvedFrames()
+	if len(frames) == 0 {
+		return core.AnimFrame{}, 0, false
+	}
+	return frames[((a.animStep%len(frames))+len(frames))%len(frames)], 0, true
+}
+
+// frameIndexAt は時刻 now に見せるコマの番号
+func frameIndexAt(an core.AnimDef, now time.Time) int {
+	fr, _, ok := frameAt(an, now)
+	if !ok {
+		return 0
+	}
+	for i, f := range an.ResolvedFrames() {
+		if f == fr {
+			return i
+		}
+	}
+	return 0
+}
+
+// toggleAnimPlay はプレビューの再生と一時停止を切り替える。止めるときは今見えているコマで止める
+func (a *app) toggleAnimPlay() {
+	if !a.animPaused.Peek() {
+		if an, ok := a.currentAnim(); ok {
+			a.animStep = frameIndexAt(an, time.Now())
+		}
+	}
+	a.animPaused.Set(!a.animPaused.Peek())
+	a.stockEl.Repaint()
+}
+
+// stepAnim は止めて 1 コマ進める・戻す
+func (a *app) stepAnim(d int) {
+	an, ok := a.currentAnim()
+	if !ok {
+		return
+	}
+	if !a.animPaused.Peek() {
+		a.animStep = frameIndexAt(an, time.Now())
+		a.animPaused.Set(true)
+	}
+	if n := len(an.ResolvedFrames()); n > 0 {
+		a.animStep = ((a.animStep+d)%n + n) % n
+	}
+	a.rev.Set(a.rev.Peek() + 1)
+}
+
 // frameAt は時刻 now に見せるコマと、次のコマまでの時間
 func frameAt(an core.AnimDef, now time.Time) (core.AnimFrame, time.Duration, bool) {
 	frames := an.ResolvedFrames()
@@ -159,8 +212,8 @@ func (a *app) animPanel() {
 		ui.Column().Style(s.Gap(6), s.Padding(8)).Children(func() {
 			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 				ui.Select(f.sel, labels).Label(T("アニメ")).Style(s.FontSize(12), s.Grow(1), s.MinWidth(0))
-				ui.Button("＋").Label(T("アニメを追加")).Tooltip(T("マーク位置を起点にアニメを足す")).Style(smallButton).OnClick(a.addAnim)
-				ui.Button("−").Label(T("アニメを削除")).Tooltip(T("アニメを消す")).Style(smallButton).OnClick(a.removeAnim).
+				iconButton(icPlus, T("アニメを追加"), T("マーク位置を起点にアニメを足す")).OnClick(a.addAnim)
+				iconButton(icMinus, T("アニメを削除"), T("アニメを消す")).OnClick(a.removeAnim).
 					Disabled(func() bool { a.rev.Get(); f.sel.Get(); return a.animIndex() < 0 })
 			})
 			// プレビュー（描いた内容がすぐ反映される）
@@ -171,7 +224,7 @@ func (a *app) animPanel() {
 					if !ok {
 						return
 					}
-					fr, next, ok := frameAt(an, p.Now())
+					fr, next, ok := a.previewFrame(an, p.Now())
 					if !ok || an.FrameWidth <= 0 || an.FrameHeight <= 0 {
 						return
 					}
@@ -189,9 +242,35 @@ func (a *app) animPanel() {
 						d := ui.Rect{X: dst.X + float32(vis.X-src.X)*z, Y: dst.Y + float32(vis.Y-src.Y)*z, W: float32(vis.W) * z, H: float32(vis.H) * z}
 						a.drawSheetRegion(p, vis, d)
 					}
-					p.RepaintAfter(next)
+					if next > 0 {
+						p.RepaintAfter(next)
+					}
 				})
-			ui.Effect(func() { a.rev.Get(); f.sel.Get(); prev.Repaint() })
+			ui.Effect(func() { a.rev.Get(); f.sel.Get(); a.animPaused.Get(); prev.Repaint() })
+			// 再生の操作
+			ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				iconButton(icStepBack, T("前のコマ"), T("止めて 1 コマ戻す")).OnClick(func() { a.stepAnim(-1) })
+				iconButton(func() *ui.SVG {
+					if a.animPaused.Get() {
+						return icPlay
+					}
+					return icPause
+				}, T("再生・一時停止"), T("プレビューの再生・一時停止")).OnClick(a.toggleAnimPlay)
+				iconButton(icStepForward, T("次のコマ"), T("止めて 1 コマ進める")).OnClick(func() { a.stepAnim(1) })
+				ui.Text(func() string {
+					a.rev.Get()
+					f.sel.Get()
+					an, ok := a.currentAnim()
+					if !ok || !a.animPaused.Get() {
+						return ""
+					}
+					n := len(an.ResolvedFrames())
+					if n == 0 {
+						return ""
+					}
+					return fmt.Sprintf("%d / %d", ((a.animStep%n)+n)%n+1, n)
+				}).Style(muted)
+			})
 			ui.Checkbox(a.onionSkin, T("オニオンスキン")).
 				Tooltip(T("マーク位置がコマと同じとき、メインに前のコマ（赤）と次のコマ（青）を重ねる")).Style(s.FontSize(12))
 			ui.Watch(a.onionSkin.Get, func(v, prev bool) {
@@ -232,17 +311,17 @@ func (a *app) animPanel() {
 				ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
 					ui.Select(f.scale, []string{"1", "2", "3", "4", "6", "8"}).Label(T("拡大率")).Style(s.Width(64), s.FontSize(12))
 					ui.Text(T("倍で")).Style(muted)
-					ui.Button("GIF").Tooltip(T("アニメ GIF を書き出す")).Style(smallButton).OnClick(func() {
+					iconTextButton(icDownload, "GIF", T("アニメ GIF を書き出す")).OnClick(func() {
 						if an, ok := a.currentAnim(); ok {
 							a.exportAnim(an, a.animScale(), "gif")
 						}
 					})
-					ui.Button("APNG").Tooltip(T("アニメ PNG（APNG）を書き出す")).Style(smallButton).OnClick(func() {
+					iconTextButton(icDownload, "APNG", T("アニメ PNG（APNG）を書き出す")).OnClick(func() {
 						if an, ok := a.currentAnim(); ok {
 							a.exportAnim(an, a.animScale(), "png")
 						}
 					})
-					ui.Button(T("連番 PNG")).Tooltip(T("フォルダーを選んで連番 PNG を書き出す")).Style(smallButton).OnClick(func() {
+					iconTextButton(icDownload, T("連番 PNG"), T("フォルダーを選んで連番 PNG を書き出す")).OnClick(func() {
 						if an, ok := a.currentAnim(); ok {
 							a.exportPNGSequence(an, a.animScale())
 						}
@@ -290,12 +369,14 @@ func (a *app) drawAnimFrame(p *ui.Painter, r ui.Rect) {
 	if !ok {
 		return
 	}
-	fr, next, ok := frameAt(an, p.Now())
+	fr, next, ok := a.previewFrame(an, p.Now())
 	if !ok {
 		return
 	}
 	p.StrokeDashed(offset(a.stock.screenRect(an.RectOf(fr)), r.X, r.Y), s.RGBA(26, 204, 102, 0.95), 0, 2)
-	p.RepaintAfter(next)
+	if next > 0 {
+		p.RepaintAfter(next)
+	}
 }
 
 // frameList は登録アニメのコマの一覧。順序の入れ替え・削除・マーク位置への移動ができる
@@ -337,9 +418,9 @@ func (a *app) frameList() {
 							})
 						}
 					}
-					ui.Button("↑").Tooltip(T("前へ")).Label(T("コマ %d を前へ", i+1)).Style(smallButton).Disabled(i == 0).OnClick(move(-1))
-					ui.Button("↓").Tooltip(T("後ろへ")).Label(T("コマ %d を後ろへ", i+1)).Style(smallButton).Disabled(i == n-1).OnClick(move(1))
-					ui.Button("×").Tooltip(T("このコマを消す")).Label(T("コマ %d を消す", i+1)).Style(smallButton).OnClick(func() {
+					iconButton(icChevronUp, T("コマ %d を前へ", i+1), T("前へ")).Disabled(i == 0).OnClick(move(-1))
+					iconButton(icChevronDown, T("コマ %d を後ろへ", i+1), T("後ろへ")).Disabled(i == n-1).OnClick(move(1))
+					iconButton(icTrash, T("コマ %d を消す", i+1), T("このコマを消す")).OnClick(func() {
 						a.updateAnim(func(an *core.AnimDef) {
 							if i < len(an.Frames) {
 								an.Frames = append(an.Frames[:i:i], an.Frames[i+1:]...)

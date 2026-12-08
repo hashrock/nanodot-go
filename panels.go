@@ -14,7 +14,9 @@ var (
 	toolbarStyle = s.Of(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(4), s.Padding(6, 8), s.Align(s.Center),
 		s.Background(s.Palette.Surface), s.BorderColor(s.Palette.Border), s.BorderWidth(0, 0, 1, 0))
 	smallButton = s.Of(s.FontSize(12), s.Padding(3, 7), s.MinWidth(0))
-	selected    = s.Of(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+	// selected は選んでいるもの（ツールなど）。ポインターが乗っていても押していても強調のまま
+	selected = s.Of(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText),
+		s.Hover(s.Background(s.Palette.AccentHover)), s.Pressed(s.Background(s.Palette.AccentPressed)))
 	separator   = s.Of(s.Width(1), s.Height(18), s.Background(s.Palette.Border), s.Margin(0, 4))
 	statusStyle = s.Of(s.Direction(s.Horizontal), s.Gap(16), s.Padding(4, 10), s.Align(s.Center),
 		s.BorderColor(s.Palette.Border), s.BorderWidth(1, 0, 0, 0), s.Background(s.Palette.Surface))
@@ -23,9 +25,9 @@ var (
 )
 
 // toolButton はツールの切り替えボタン
-func (a *app) toolButton(t core.Tool, text string) {
-	ui.Button(T(text)).Tooltip(T(t.DisplayName())).
-		Style(smallButton, s.Dynamic(func() s.Attr {
+func (a *app) toolButton(t core.Tool, icon *ui.SVG, name string) {
+	iconButton(icon, T(name), T(t.DisplayName())).
+		Style(s.Dynamic(func() s.Attr {
 			a.rev.Get()
 			if a.ed.Tool() == t {
 				return selected
@@ -35,8 +37,9 @@ func (a *app) toolButton(t core.Tool, text string) {
 		OnClick(func() { a.setTool(t) })
 }
 
-func (a *app) opButton(text, tip string, op core.RegionOp, enabled ...func() bool) {
-	b := ui.Button(T(text)).Tooltip(T(tip)).Style(smallButton).OnClick(func() { a.apply(op) })
+// opButton はマーク範囲（選択中はその範囲）への操作のボタン。name は読み上げの名前、tip はツールチップ
+func (a *app) opButton(icon *ui.SVG, name, tip string, op core.RegionOp, enabled ...func() bool) {
+	b := iconButton(icon, T(name), T(tip)).OnClick(func() { a.apply(op) })
 	if len(enabled) > 0 {
 		b.Disabled(func() bool { a.rev.Get(); return !enabled[0]() })
 	}
@@ -44,13 +47,13 @@ func (a *app) opButton(text, tip string, op core.RegionOp, enabled ...func() boo
 
 func (a *app) toolbar() {
 	ui.Row().Style(toolbarStyle).KeepFocus().Label(T("ツールバー")).Children(func() {
-		a.toolButton(core.ToolPen, "ペン")
-		a.toolButton(core.ToolEraser, "消しゴム")
-		a.toolButton(core.ToolFill, "塗りつぶし")
-		a.toolButton(core.ToolLine, "直線")
-		a.toolButton(core.ToolRect, "矩形")
-		a.toolButton(core.ToolEllipse, "楕円")
-		a.toolButton(core.ToolSelect, "選択")
+		a.toolButton(core.ToolPen, icPen, "ペン")
+		a.toolButton(core.ToolEraser, icEraser, "消しゴム")
+		a.toolButton(core.ToolFill, icFill, "塗りつぶし")
+		a.toolButton(core.ToolLine, icLine, "直線")
+		a.toolButton(core.ToolRect, icRect, "矩形")
+		a.toolButton(core.ToolEllipse, icEllipse, "楕円")
+		a.toolButton(core.ToolSelect, icSelect, "選択")
 		filled := ui.NewSignal(a.ed.ShapeFilled)
 		ui.Watch(filled.Get, func(v, _ bool) { a.ed.ShapeFilled = v; a.changed() })
 		ui.Checkbox(filled, T("塗り")).Style(s.FontSize(12))
@@ -67,29 +70,37 @@ func (a *app) toolbar() {
 		})
 		ui.Select(penSize, sizes).Label(T("ペンの太さ")).Tooltip(T("ペンと消しゴムの太さ")).Style(s.FontSize(12), s.Width(64))
 		ui.Box().Style(separator)
-		a.opButton("⇆", "左右反転", core.RegionOp{Kind: core.OpFlipH})
-		a.opButton("⇅", "上下反転", core.RegionOp{Kind: core.OpFlipV})
-		a.opButton("↻", "右に 90° 回転", core.RegionOp{Kind: core.OpRotateCW}, a.ed.CanRotate)
-		a.opButton("↺", "左に 90° 回転", core.RegionOp{Kind: core.OpRotateCCW}, a.ed.CanRotate)
-		a.opButton("←", "1px 左へシフト", core.RegionOp{Kind: core.OpShift, DX: -1})
-		a.opButton("→", "1px 右へシフト", core.RegionOp{Kind: core.OpShift, DX: 1})
-		a.opButton("↑", "1px 上へシフト", core.RegionOp{Kind: core.OpShift, DY: -1})
-		a.opButton("↓", "1px 下へシフト", core.RegionOp{Kind: core.OpShift, DY: 1})
-		a.opButton("消去", "消去 (Delete)", core.RegionOp{Kind: core.OpClear})
-		a.opButton("塗る", "描画色で塗りつぶし (⌥Delete)", core.RegionOp{Kind: core.OpFill})
+		a.opButton(icFlipH, "左右反転", "左右反転", core.RegionOp{Kind: core.OpFlipH})
+		a.opButton(icFlipV, "上下反転", "上下反転", core.RegionOp{Kind: core.OpFlipV})
+		a.opButton(icRotateCW, "右に 90° 回転", "右に 90° 回転", core.RegionOp{Kind: core.OpRotateCW}, a.ed.CanRotate)
+		a.opButton(icRotateCCW, "左に 90° 回転", "左に 90° 回転", core.RegionOp{Kind: core.OpRotateCCW}, a.ed.CanRotate)
+		a.opButton(icLeft, "1px 左へシフト", "1px 左へシフト", core.RegionOp{Kind: core.OpShift, DX: -1})
+		a.opButton(icRight, "1px 右へシフト", "1px 右へシフト", core.RegionOp{Kind: core.OpShift, DX: 1})
+		a.opButton(icUp, "1px 上へシフト", "1px 上へシフト", core.RegionOp{Kind: core.OpShift, DY: -1})
+		a.opButton(icDown, "1px 下へシフト", "1px 下へシフト", core.RegionOp{Kind: core.OpShift, DY: 1})
+		a.opButton(icTrash, "消去", "消去 (Delete)", core.RegionOp{Kind: core.OpClear})
+		a.opButton(icPaint, "描画色で塗りつぶし", "描画色で塗りつぶし (⌥Delete)", core.RegionOp{Kind: core.OpFill})
 		ui.Box().Style(separator)
-		ui.Button("↶").Tooltip(T("取り消す (⌘Z)")).Style(smallButton).
+		iconButton(icUndo, T("取り消す"), T("取り消す (⌘Z)")).
 			Disabled(func() bool { a.rev.Get(); return !a.ed.CanUndo() && !a.ed.IsFloating() }).OnClick(a.undo)
-		ui.Button("↷").Tooltip(T("やり直す (⇧⌘Z)")).Style(smallButton).
+		iconButton(icRedo, T("やり直す"), T("やり直す (⇧⌘Z)")).
 			Disabled(func() bool { a.rev.Get(); return !a.ed.CanRedo() }).OnClick(a.redo)
 		ui.Show(func() bool { a.rev.Get(); return a.ed.IsFloating() }, func() {
 			ui.Box().Style(separator)
-			ui.Button(T("✓ 確定")).Tooltip(T("確定 (Return)")).Style(smallButton).OnClick(a.commit)
-			ui.Button(T("✕ キャンセル")).Tooltip(T("キャンセル (Esc)")).Style(smallButton).OnClick(a.escape)
+			iconTextButton(icCheck, T("確定"), T("確定 (Return)")).OnClick(a.commit)
+			iconTextButton(icX, T("キャンセル"), T("キャンセル (Esc)")).OnClick(a.escape)
 		})
 		ui.Spacer()
-		ui.Button(T("ルーペ=セル")).Tooltip(T("ルーペをセルの大きさに")).Style(smallButton).OnClick(a.lupeToCell)
-		ui.Button(T("設定")).Style(smallButton).OnClick(a.openSettings)
+		iconButton(icLupeCell, T("ルーペ=セル"), T("ルーペをセルの大きさに")).OnClick(a.lupeToCell)
+		ui.Box().Style(separator)
+		iconButton(icMap, T("マップの仮組み"), T("メインの場所をマップの仮組みにする (⇧⌘M)")).
+			Style(s.Dynamic(func() s.Attr {
+				if a.mapMode.Get() {
+					return selected
+				}
+				return s.Of()
+			})).OnClick(a.toggleMapMode)
+		iconButton(icSettings, T("設定"), T("設定 (⌘,)")).OnClick(a.openSettings)
 	})
 }
 

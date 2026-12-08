@@ -32,16 +32,16 @@ func (a *app) stockBar() {
 		s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
 		ui.Text(func() string { a.rev.Get(); return fmt.Sprintf("%d%%", int(v.zoom*100+0.5)) }).
 			Style(muted, s.Width(44), s.TextAlign(s.End))
-		ui.Button("−").Label(T("ストックを縮小")).Tooltip(T("縮小")).Style(smallButton).OnClick(zoomBy(-1))
-		ui.Button("＋").Label(T("ストックを拡大")).Tooltip(T("拡大")).Style(smallButton).OnClick(zoomBy(1))
-		ui.Button(T("幅に合わせる")).Tooltip(T("シートの幅に合わせる")).Style(smallButton).OnClick(func() {
+		iconButton(icZoomOut, T("ストックを縮小"), T("縮小")).OnClick(zoomBy(-1))
+		iconButton(icZoomIn, T("ストックを拡大"), T("拡大")).OnClick(zoomBy(1))
+		iconButton(icFitWidth, T("幅に合わせる"), T("シートの幅に合わせる")).OnClick(func() {
 			v.fit(a)
 			a.stockEl.Repaint()
 			a.rev.Set(a.rev.Peek() + 1)
 		})
 		ui.Spacer()
 		ui.Checkbox(a.showAnnotations, T("注釈")).Tooltip(T("通行不可（×）・重なり順（★）・名前をストックとマップに表示")).Style(s.FontSize(11))
-		ui.Button("🏷").Tooltip(T("マーク範囲のセルの注釈を編集")).Style(smallButton).OnClick(a.openAnnotation)
+		iconButton(icTag, T("注釈を編集"), T("マーク範囲のセルの注釈を編集")).OnClick(a.openAnnotation)
 	})
 	ui.Watch(a.showAnnotations.Get, func(v, prev bool) {
 		if v != prev {

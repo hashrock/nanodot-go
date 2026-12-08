@@ -160,8 +160,8 @@ func (a *app) mapPane() {
 		ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Padding(4, 8), s.Wrap(true), s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
 			ui.Select(f.sel, func() []string { a.rev.Get(); return mapLabels(a.ed.Meta().Maps) }).Label(T("マップの選択")).
 				Style(s.FontSize(12), s.Width(140))
-			ui.Button("＋").Label(T("マップを追加")).Tooltip(T("マップを追加")).Style(smallButton).OnClick(a.addMap)
-			ui.Button("−").Label(T("マップを削除")).Tooltip(T("マップを削除")).Style(smallButton).Disabled(func() bool { return !hasMap() }).
+			iconButton(icPlus, T("マップを追加"), T("マップを追加")).OnClick(a.addMap)
+			iconButton(icMinus, T("マップを削除"), T("マップを削除")).Disabled(func() bool { return !hasMap() }).
 				OnClick(func() { a.maps.RemoveMap(); a.mapView.placed = false; a.mapChanged() })
 			ui.Show(hasMap, func() {
 				ui.TextInput(f.name).OnSubmit(func() {
@@ -186,13 +186,13 @@ func (a *app) mapPane() {
 			}
 			ui.Segmented(f.tool, labels...).Style(s.FontSize(11))
 			ui.Checkbox(a.showAnnotations, T("注釈")).Tooltip(T("通行不可のタイルに × を表示（ストックの「注釈」と共通）")).Style(s.FontSize(11))
-			ui.Button("−").Label(T("マップを縮小")).Tooltip(T("縮小")).Style(smallButton).OnClick(func() { a.mapView.stepZoom(-1, a.mapView.w/2, a.mapView.h/2); a.mapEl.Repaint() })
-			ui.Button("＋").Label(T("マップを拡大")).Tooltip(T("拡大")).Style(smallButton).OnClick(func() { a.mapView.stepZoom(1, a.mapView.w/2, a.mapView.h/2); a.mapEl.Repaint() })
-			ui.Button("↶").Tooltip(T("マップの取り消し (⌘Z)")).Style(smallButton).
+			iconButton(icZoomOut, T("マップを縮小"), T("縮小")).OnClick(func() { a.mapView.stepZoom(-1, a.mapView.w/2, a.mapView.h/2); a.mapEl.Repaint() })
+			iconButton(icZoomIn, T("マップを拡大"), T("拡大")).OnClick(func() { a.mapView.stepZoom(1, a.mapView.w/2, a.mapView.h/2); a.mapEl.Repaint() })
+			iconButton(icUndo, T("マップの取り消し"), T("マップの取り消し (⌘Z)")).
 				Disabled(func() bool { a.rev.Get(); return !a.maps.CanUndo() }).OnClick(a.undo)
-			ui.Button("↷").Tooltip(T("マップのやり直し (⇧⌘Z)")).Style(smallButton).
+			iconButton(icRedo, T("マップのやり直し"), T("マップのやり直し (⇧⌘Z)")).
 				Disabled(func() bool { a.rev.Get(); return !a.maps.CanRedo() }).OnClick(a.redo)
-			ui.Button(T("シートに戻る")).Tooltip(T("メインをシートの編集に戻す (⇧⌘M)")).Style(smallButton).OnClick(a.toggleMapMode)
+			iconTextButton(icImage, T("シートに戻る"), T("メインをシートの編集に戻す (⇧⌘M)")).OnClick(a.toggleMapMode)
 		})
 		ui.Show(hasMap, func() {
 			ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
@@ -260,11 +260,11 @@ func (a *app) layerList() {
 								}
 								return s.Color{}
 							}())).Children(func() {
-							eye := "●"
+							eye, state := icEye, T("表示中")
 							if !l.Visible {
-								eye = "○"
+								eye, state = icEyeOff, T("非表示")
 							}
-							ui.Button(eye).Tooltip(T("表示・非表示")).Style(smallButton).OnClick(func() {
+							iconButton(eye, T("%s を表示・非表示（%s）", l.Name, state), T("表示・非表示")).OnClick(func() {
 								a.maps.ToggleLayerVisible(i)
 								a.mapChanged()
 							})
@@ -282,15 +282,15 @@ func (a *app) layerList() {
 			a.mapChanged()
 		}).Label(T("レイヤーの名前")).Style(s.Width(s.Fill), s.FontSize(12))
 		ui.Row().Style(s.Gap(2)).Children(func() {
-			ui.Button("＋").Label(T("レイヤーを追加")).Tooltip(T("レイヤーを追加")).Style(smallButton).OnClick(func() { a.maps.AddLayer(); a.mapChanged() })
-			ui.Button("−").Label(T("レイヤーを削除")).Tooltip(T("レイヤーを削除")).Style(smallButton).
+			iconButton(icPlus, T("レイヤーを追加"), T("レイヤーを追加")).OnClick(func() { a.maps.AddLayer(); a.mapChanged() })
+			iconButton(icMinus, T("レイヤーを削除"), T("レイヤーを削除")).
 				Disabled(func() bool { a.rev.Get(); m := a.maps.Map(); return m == nil || len(m.Layers) <= 1 }).
 				OnClick(func() { a.maps.RemoveLayer(); a.mapChanged() })
 			ui.Spacer()
-			ui.Button("↑").Tooltip(T("上へ")).Style(smallButton).
+			iconButton(icChevronUp, T("レイヤーを上へ"), T("上へ")).
 				Disabled(func() bool { a.rev.Get(); m := a.maps.Map(); return m == nil || a.maps.Layer >= len(m.Layers)-1 }).
 				OnClick(func() { a.maps.MoveLayer(1); a.mapChanged() })
-			ui.Button("↓").Tooltip(T("下へ")).Style(smallButton).
+			iconButton(icChevronDown, T("レイヤーを下へ"), T("下へ")).
 				Disabled(func() bool { a.rev.Get(); return a.maps.Layer <= 0 }).
 				OnClick(func() { a.maps.MoveLayer(-1); a.mapChanged() })
 		})

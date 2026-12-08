@@ -25,8 +25,12 @@ func TestEnglishCoversAllStrings(t *testing.T) {
 			keys[m[1]] = true
 		}
 		// 関数に渡してから T にする文言（toolButton・opButton・num・field の引数）
-		for _, m := range regexp.MustCompile(`(?:toolButton\(core\.\w+, |opButton\("[^"]*", |opButton\(|num\(|field\()"([^"]+)"`).FindAllStringSubmatch(string(b), -1) {
+		for _, m := range regexp.MustCompile(`(?:toolButton\(core\.\w+, \w+, |num\(|field\()"([^"]+)"`).FindAllStringSubmatch(string(b), -1) {
 			keys[m[1]] = true
+		}
+		for _, m := range regexp.MustCompile(`opButton\(\w+, "([^"]+)", "([^"]+)"`).FindAllStringSubmatch(string(b), -1) {
+			keys[m[1]] = true
+			keys[m[2]] = true
 		}
 	}
 	for _, tl := range core.Tools {

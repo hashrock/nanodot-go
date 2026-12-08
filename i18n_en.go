@@ -24,7 +24,7 @@ var enStrings = map[string]string{
 	"1px 左へシフト": "Shift 1 px Left", "1px 右へシフト": "Shift 1 px Right", "1px 上へシフト": "Shift 1 px Up", "1px 下へシフト": "Shift 1 px Down",
 	"消去 (Delete)": "Clear (Delete)", "塗る": "Fill", "描画色で塗りつぶし (⌥Delete)": "Fill with the drawing color (⌥Delete)",
 	"取り消す (⌘Z)": "Undo (⌘Z)", "やり直す (⇧⌘Z)": "Redo (⇧⌘Z)",
-	"✓ 確定": "✓ Done", "確定 (Return)": "Done (Return)", "✕ キャンセル": "✕ Cancel", "キャンセル (Esc)": "Cancel (Esc)",
+	"確定 (Return)": "Done (Return)", "キャンセル (Esc)": "Cancel (Esc)",
 	"ルーペ=セル": "Loupe = Cell", "設定": "Settings",
 
 	// 取り消しの名前
@@ -105,4 +105,15 @@ var enStrings = map[string]string{
 	"書き出すものがありません": "Nothing to Export", "アニメ・名前付きセル・マップがありません。": "There are no animations, named cells or maps.",
 	"書き出すものがありません（アニメ・名前付きセル・マップがない）": "Nothing to export (no animations, named cells or maps)",
 	"ゲームエンジン用データの書き出し先":               "Folder for the Game Engine Data", "%s に書き出しました: %s": "Exported to %s: %s",
+
+	// アイコンのボタン（読み上げの名前とツールチップ）
+	"注釈を編集": "Edit Annotations", "設定 (⌘,)": "Settings (⌘,)", "確定": "Done",
+	"描画色で塗りつぶし":               "Fill with Drawing Color",
+	"メインの場所をマップの仮組みにする (⇧⌘M)": "Show the map mockup in the Main view (⇧⌘M)",
+	"マップの取り消し":                "Undo in Map", "マップのやり直し": "Redo in Map",
+	"レイヤーを上へ": "Move Layer Up", "レイヤーを下へ": "Move Layer Down",
+	"%s を表示・非表示（%s）": "Show or hide %s (%s)", "表示中": "shown", "非表示": "hidden",
+	"前のコマ": "Previous Frame", "次のコマ": "Next Frame", "再生・一時停止": "Play or Pause",
+	"止めて 1 コマ戻す": "Pause and go back one frame", "止めて 1 コマ進める": "Pause and go forward one frame",
+	"プレビューの再生・一時停止": "Play or pause the preview",
 }

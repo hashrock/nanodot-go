@@ -76,6 +76,9 @@ type app struct {
 	showAnnotations *ui.Signal[bool]
 	// onionSkin はアニメのタブを開いているとき、メインに前後のコマを重ねるか
 	onionSkin *ui.Signal[bool]
+	// animPaused はアニメのプレビューを止めているか。止めている間は animStep 番目のコマを見せる
+	animPaused *ui.Signal[bool]
+	animStep   int
 	// language は表示言語の設定（"" はシステムに従う）
 	language *ui.Signal[string]
 	// ann は注釈の編集ダイアログ
@@ -112,6 +115,7 @@ func newApp() *app {
 		dragThreshold:   1,
 		showAnnotations: ui.NewSignal(true),
 		onionSkin:       ui.NewSignal(false),
+		animPaused:      ui.NewSignal(false),
 		language:        ui.NewSignal(""),
 		mapMode:         ui.NewSignal(false),
 	}
