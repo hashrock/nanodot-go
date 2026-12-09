@@ -1,7 +1,7 @@
 # Nanodot（Go 版）
 
 ゲーム用スプライトシート（歩行キャラチップ、マップチップなど）を描くドット絵ツール Nanodot を、
-Go と [MyGo](https://mygo.run/)（v1.0.0-beta.2）のネイティブ UI（`github.com/egoist/mygo/ui`。Go だけで書き、GPU で描く）に移したもの。
+Go と [MyGo](https://mygo.run/)（v1.0.0-beta.8）のネイティブ UI（`github.com/egoist/mygo/ui`。Go だけで書き、GPU で描く）に移したもの。
 元は Swift の macOS 版・iPad 版（別リポジトリ `nanodot`）で、仕様はそちらの `SPEC.md` に従う。まず macOS で動かす。
 
 ## 動かし方
@@ -125,21 +125,20 @@ nanodot-cli export-engine hero.png --folder out/
 
 ## MyGo へのパッチ
 
-iPad で Apple Pencil を使えるよう、MyGo v1.0.0-beta.2 にパッチを当てて使っている（egoist/mygo#3132 が直るまで）。
-- iOS で、文字を編集していないときは Apple Pencil を iPadOS の手書き入力（スクリブル）に渡さない（`UIScribbleInteraction`）。
-- ペンを `PointerPen` として、筆圧（0〜1）つきで届ける。
-
-iPad で描画を 60 fps にするため、もう 1 つパッチを当てている（MyGo にはまだ報告していない）。
+iPad で描画を 60 fps にするため、MyGo v1.0.0-beta.8 にパッチを 1 つ当てて使っている（MyGo にはまだ報告していない）。
 - Metal の専用パイプライン（四角形・画像・文字など種類ごとの描き方）を、Mac2 ファミリーの GPU だけでなく、A11 以降の Apple GPU（`MTLGPUFamilyApple4`）でも使う。当てないと iPad ではすべてが汎用のパイプラインで描かれ、iPad Pro（A12X）で 30 fps に落ちる。
 
-`go.mod` の `replace github.com/egoist/mygo => ../mygo` で、隣のフォルダーに置いたパッチ済みの MyGo を使う。用意するには:
+Apple Pencil を筆圧つきのペンとして届けるパッチ（egoist/mygo#3132）は、beta.8 に入った（egoist/mygo#3134）ので外した。
+
+`go.mod` の `replace github.com/egoist/mygo => ../mygo-patched` で、隣のフォルダーに置いたパッチ済みの MyGo を使う。手元では `../mygo` の worktree（ブランチ `hashrock/v1.0.0-beta.8`。iOS の Metal 描画のパッチ egoist/mygo#3133 も載っているが、Nanodot は `plugins/render` を使わないので関係しない）。一から用意するには:
 
 ```sh
-git clone --branch v1.0.0-beta.2 https://github.com/egoist/mygo.git ../mygo
-git -C ../mygo switch -c nanodot-patch
-git -C ../mygo am "$PWD/patches/mygo-pencil.patch"
-git -C ../mygo am "$PWD/patches/mygo-apple-gpu.patch"
+git clone --branch v1.0.0-beta.8 https://github.com/egoist/mygo.git ../mygo-patched
+git -C ../mygo-patched switch -c hashrock/v1.0.0-beta.8
+git -C ../mygo-patched am "$PWD/patches/mygo-apple-gpu.patch"
 ```
+
+`replace` の `../mygo-patched` はこのリポジトリのフォルダーから見た位置。`.claude/worktrees/` の下などで作業するときは、そこから見た `../mygo-patched` がないので、`go.mod` を書き換えずに `go.work` で指す（`GOWORK=<go.work のパス>`。中身は `use <作業ツリー>` と `replace github.com/egoist/mygo => /絶対パス/mygo-patched`）。
 
 MyGo の次の版で直っていたら、`replace` と `patches/` を消して版を上げる。
 
